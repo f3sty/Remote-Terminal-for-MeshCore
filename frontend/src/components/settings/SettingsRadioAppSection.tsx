@@ -216,12 +216,12 @@ export function SettingsRadioAppSection({
         {schedule?.next_run_at != null && (
           <p className="text-xs text-muted-foreground">
             {schedule.routed_hourly ? 'Next flood run at' : 'Next run at'}{' '}
-            {formatTime(schedule.next_run_at)} (UTC top of hour).
+            {formatTime(schedule.next_run_at)} (UTC).
           </p>
         )}
         {schedule?.next_routed_run_at != null && (
           <p className="text-xs text-muted-foreground">
-            Next direct/routed run at {formatTime(schedule.next_routed_run_at)} (UTC top of hour).
+            Next direct/routed run at {formatTime(schedule.next_routed_run_at)} (UTC).
           </p>
         )}
 
