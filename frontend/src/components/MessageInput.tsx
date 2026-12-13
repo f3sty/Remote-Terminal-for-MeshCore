@@ -13,6 +13,7 @@ import {
 import { Button } from './ui/button';
 import { toast } from './ui/sonner';
 import { cn } from '@/lib/utils';
+import type { MessageCompression } from '../types';
 import {
   getTextReplaceEnabled,
   getTextReplaceMapJson,
@@ -37,11 +38,12 @@ function byteLen(s: string): number {
 }
 
 interface MessageInputProps {
-  onSend: (text: string) => Promise<void>;
+  onSend: (text: string, compression?: MessageCompression) => Promise<void>;
   disabled: boolean;
   placeholder?: string;
   /** Conversation type for character limit calculation */
   conversationType?: 'contact' | 'channel' | 'raw';
+  conversationId?: string;
   /** Sender name (radio name) for channel message limit calculation */
   senderName?: string;
 }
@@ -54,12 +56,17 @@ export interface MessageInputHandle {
 }
 
 export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(function MessageInput(
-  { onSend, disabled, placeholder, conversationType, senderName },
+  { onSend, disabled, placeholder, conversationType, conversationId, senderName },
   ref
 ) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [compression, setCompression] = useState<MessageCompression>('none');
+  const showCompression = conversationType === 'contact' || conversationType === 'channel';
+  const compressing = showCompression && compression !== 'none';
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => setCompression('none'), [conversationId, conversationType]);
 
   /** Resize textarea to fit content, clamped between 1 row and ~6 rows. */
   const autoResize = useCallback(() => {
@@ -114,7 +121,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(fu
     limitState: LimitState;
     warningMessage: string | null;
   } => {
-    if (!limits) return { limitState: 'normal', warningMessage: null };
+    if (!limits || compressing) return { limitState: 'normal', warningMessage: null };
 
     if (textByteLen >= limits.hardLimit) {
       return { limitState: 'error', warningMessage: 'likely truncated by radio' };
@@ -126,7 +133,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(fu
       return { limitState: 'warning', warningMessage: 'may impact multi-repeater hop delivery' };
     }
     return { limitState: 'normal', warningMessage: null };
-  }, [textByteLen, limits]);
+  }, [textByteLen, limits, compressing]);
 
   const remaining = limits ? limits.hardLimit - textByteLen : 0;
 
@@ -138,8 +145,10 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(fu
 
       setSending(true);
       try {
-        await onSend(trimmed);
+        if (compressing) await onSend(trimmed, compression);
+        else await onSend(trimmed);
         setText('');
+        setCompression('none');
       } catch (err) {
         console.error('Failed to send message:', err);
         const description = err instanceof Error ? err.message : 'Check radio connection';
@@ -155,7 +164,7 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(fu
       // Refocus after React re-enables the textarea
       setTimeout(() => textareaRef.current?.focus(), 0);
     },
-    [text, sending, disabled, onSend]
+    [text, sending, disabled, onSend, compressing, compression]
   );
 
   const handleChange = useCallback((e: ChangeEvent<HTMLTextAreaElement>) => {
@@ -229,6 +238,20 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(fu
           )}
           style={{ minHeight: '40px', maxHeight: '160px' }}
         />
+        {showCompression && (
+          <select
+            aria-label="Message compression"
+            aria-describedby={compressing ? 'message-compression-description' : undefined}
+            value={compression}
+            onChange={(event) => setCompression(event.target.value as MessageCompression)}
+            disabled={disabled || sending}
+            className="h-9 min-w-0 rounded-md border border-input bg-background px-1.5 text-xs sm:px-2"
+          >
+            <option value="none">Uncompressed</option>
+            <option value="smaz">SMAZ</option>
+            <option value="smaz2">SMAZ2</option>
+          </select>
+        )}
         <Button
           type="submit"
           disabled={disabled || sending || !canSubmit}
@@ -237,7 +260,18 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(fu
           {sending ? 'Sending...' : 'Send'}
         </Button>
       </div>
-      {showCharCounter && (
+      {compressing && (
+        <p
+          id="message-compression-description"
+          className="text-right text-xs text-muted-foreground"
+        >
+          {textByteLen} bytes uncompressed ·{' '}
+          {compression === 'smaz2'
+            ? 'Requires SMAZ2 support on receiving clients'
+            : 'Compatible with clients that support SMAZ'}
+        </p>
+      )}
+      {showCharCounter && !compressing && (
         <>
           <div className="hidden sm:flex items-center justify-end gap-2 text-xs">
             <span

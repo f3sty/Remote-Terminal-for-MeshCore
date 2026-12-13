@@ -1,4 +1,6 @@
 import type {
+  MessageCompression,
+  SendMessageResponse,
   AppSettings,
   AppSettingsUpdate,
   BulkCreateHashtagChannelsResult,
@@ -283,15 +285,15 @@ export const api = {
       { signal }
     );
   },
-  sendDirectMessage: (destination: string, text: string) =>
-    fetchJson<Message>('/messages/direct', {
+  sendDirectMessage: (destination: string, text: string, compression?: MessageCompression) =>
+    fetchJson<SendMessageResponse>('/messages/direct', {
       method: 'POST',
-      body: JSON.stringify({ destination, text }),
+      body: JSON.stringify({ destination, text, compression }),
     }),
-  sendChannelMessage: (channelKey: string, text: string) =>
-    fetchJson<Message>('/messages/channel', {
+  sendChannelMessage: (channelKey: string, text: string, compression?: MessageCompression) =>
+    fetchJson<SendMessageResponse>('/messages/channel', {
       method: 'POST',
-      body: JSON.stringify({ channel_key: channelKey, text }),
+      body: JSON.stringify({ channel_key: channelKey, text, compression }),
     }),
   resendChannelMessage: (messageId: number, newTimestamp?: boolean) =>
     fetchJson<ResendChannelMessageResponse>(

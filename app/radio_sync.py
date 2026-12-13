@@ -22,6 +22,7 @@ from meshcore import EventType, MeshCore
 from app.channel_constants import PUBLIC_CHANNEL_KEY, PUBLIC_CHANNEL_NAME
 from app.config import settings
 from app.event_handlers import cleanup_expired_acks, on_contact_message
+from app.message_compression import decode_message_body
 from app.models import _VALID_CONTACT_TYPES, Contact, ContactUpsert
 from app.radio import RadioOperationBusyError
 from app.repository import (
@@ -430,7 +431,7 @@ async def _store_pending_channel_message(mc: MeshCore, payload: dict) -> None:
 
     await create_fallback_channel_message(
         conversation_key=channel_key,
-        message_text=message_text,
+        message_text=decode_message_body(message_text),
         sender_timestamp=sender_timestamp,
         received_at=received_at,
         path=payload.get("path"),

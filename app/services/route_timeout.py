@@ -2,12 +2,10 @@
 
 from app.models import Contact
 
-# These are deliberately conservative.  A flood operation has no bounded path
-# length, so it keeps the existing baseline.  A known route gets one
-# request/response budget for every physical hop.
-# A request has to reach the contact and its response has to return.  Keep a
-# full five-second allowance per physical hop so a known one-hop route does not
-# collide with the old ten-second operation ceiling.
+# These are deliberately conservative.  
+# A flood operation could have up to 64 hops, so it keeps the existing baseline. 
+# A known route gets one request/response budget for every physical hop.
+# A request has to reach the contact and its response has to return. 
 ROUTE_TIMEOUT_HOP_SECONDS = 5.0
 ROUTE_TIMEOUT_MAX_SECONDS = 30.0
 

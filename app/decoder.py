@@ -14,6 +14,8 @@ from Crypto.Cipher import AES
 from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 
+from app.message_compression import decode_message_body
+
 logger = logging.getLogger(__name__)
 
 
@@ -227,7 +229,7 @@ def decrypt_group_text(payload: bytes, channel_key: bytes) -> DecryptedGroupText
         timestamp=timestamp,
         flags=flags,
         sender=sender,
-        message=content,
+        message=decode_message_body(content),
         channel_hash=channel_hash,
     )
 
@@ -581,7 +583,7 @@ def decrypt_direct_message(payload: bytes, shared_secret: bytes) -> DecryptedDir
     return DecryptedDirectMessage(
         timestamp=timestamp,
         flags=flags,
-        message=message_text,
+        message=decode_message_body(message_text) if txt_type in (0, 2) else message_text,
         dest_hash=dest_hash,
         src_hash=src_hash,
         signed_sender_prefix=signed_sender_prefix,

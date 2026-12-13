@@ -547,6 +547,7 @@ async def create_outgoing_channel_message(
     channel_name: str | None,
     broadcast_fn: BroadcastFn,
     broadcast: bool = True,
+    wire_body: str | None = None,
     message_repository=MessageRepository,
 ) -> Message | None:
     """Store and broadcast an outgoing channel message."""
@@ -559,6 +560,7 @@ async def create_outgoing_channel_message(
         outgoing=True,
         sender_name=sender_name,
         sender_key=sender_key,
+        wire_body=wire_body,
     )
     if msg_id is None:
         return None

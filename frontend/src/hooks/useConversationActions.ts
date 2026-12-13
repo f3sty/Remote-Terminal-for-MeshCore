@@ -2,7 +2,14 @@ import { useCallback, type MutableRefObject, type RefObject } from 'react';
 import { api } from '../api';
 import { toast } from '../components/ui/sonner';
 import type { MessageInputHandle } from '../components/MessageInput';
-import type { Channel, Contact, Conversation, Message, PathDiscoveryResponse } from '../types';
+import type {
+  Channel,
+  Contact,
+  Conversation,
+  Message,
+  MessageCompression,
+  PathDiscoveryResponse,
+} from '../types';
 import { mergeContactIntoList } from '../utils/contactMerge';
 
 interface UseConversationActionsArgs {
@@ -15,7 +22,7 @@ interface UseConversationActionsArgs {
 }
 
 interface UseConversationActionsResult {
-  handleSendMessage: (text: string) => Promise<void>;
+  handleSendMessage: (text: string, compression?: MessageCompression) => Promise<void>;
   handleResendChannelMessage: (messageId: number, newTimestamp?: boolean) => Promise<void>;
   handleSetChannelFloodScopeOverride: (
     channelKey: string,
@@ -54,14 +61,18 @@ export function useConversationActions({
   );
 
   const handleSendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, compression?: MessageCompression) => {
       if (!activeConversation) return;
 
       const conversationId = activeConversation.id;
-      const sent =
-        activeConversation.type === 'channel'
-          ? await api.sendChannelMessage(activeConversation.id, text)
-          : await api.sendDirectMessage(activeConversation.id, text);
+      const send =
+        activeConversation.type === 'channel' ? api.sendChannelMessage : api.sendDirectMessage;
+      const sent = compression
+        ? await send(conversationId, text, compression)
+        : await send(conversationId, text);
+      if (compression && compression !== 'none' && sent.compression_used === 'none') {
+        toast.info('Sent uncompressed', { description: 'Compression would not save space.' });
+      }
 
       if (activeConversationRef.current?.id === conversationId) {
         observeMessage(sent);

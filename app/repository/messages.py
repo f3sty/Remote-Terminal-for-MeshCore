@@ -67,6 +67,7 @@ class MessageRepository:
         sender_key: str | None = None,
         transport_code: int | None = None,
         region: str | None = None,
+        wire_body: str | None = None,
     ) -> int | None:
         """Create a message, returning the ID or None if duplicate.
 
@@ -97,8 +98,9 @@ class MessageRepository:
                 """
                 INSERT OR IGNORE INTO messages (type, conversation_key, text, sender_timestamp,
                                                 received_at, paths, txt_type, signature, outgoing,
-                                                sender_name, sender_key, transport_code, region)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                                sender_name, sender_key, transport_code, region,
+                                                wire_body)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     msg_type,
@@ -114,6 +116,7 @@ class MessageRepository:
                     normalized_sender_key,
                     transport_code,
                     region,
+                    wire_body,
                 ),
             ) as cursor:
                 rowcount = cursor.rowcount
@@ -364,6 +367,7 @@ class MessageRepository:
         packet_id = None
         transport_code = None
         region = None
+        wire_body = None
         if hasattr(row, "keys"):
             row_keys = row.keys()
             if "packet_id" in row_keys:
@@ -372,6 +376,8 @@ class MessageRepository:
                 transport_code = row["transport_code"]
             if "region" in row_keys:
                 region = row["region"]
+            if "wire_body" in row_keys:
+                wire_body = row["wire_body"]
 
         return Message(
             id=row["id"],
@@ -390,6 +396,7 @@ class MessageRepository:
             packet_id=packet_id,
             transport_code=transport_code,
             region=region,
+            wire_body=wire_body,
         )
 
     @staticmethod

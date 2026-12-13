@@ -305,7 +305,10 @@ class TestOutgoingDMBroadcast:
         mock_create_task.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_send_dm_background_retries_reset_path_before_final_attempt(self, test_db):
+    @pytest.mark.parametrize("compression", ["none", "smaz", "smaz2"])
+    async def test_send_dm_background_retries_reset_path_before_final_attempt(
+        self, test_db, compression
+    ):
         mc = _make_mc()
         pub_key = "fc" * 32
         await _insert_contact(pub_key, "Alice")
@@ -337,6 +340,7 @@ class TestOutgoingDMBroadcast:
             slept_for.append(seconds)
             return None
 
+        text = "this message has more information " * 3
         with (
             patch.object(message_send_service, "DM_SEND_MAX_ATTEMPTS", 3),
             patch("app.routers.messages.track_pending_ack", return_value=False),
@@ -346,9 +350,17 @@ class TestOutgoingDMBroadcast:
             patch("app.services.message_send.asyncio.create_task", side_effect=schedule_retry),
             patch("app.services.message_send.asyncio.sleep", side_effect=no_wait),
         ):
-            await send_direct_message(SendDirectMessageRequest(destination=pub_key, text="Hello"))
+            sent = await send_direct_message(
+                SendDirectMessageRequest(destination=pub_key, text=text, compression=compression)
+            )
             await asyncio.gather(*retry_tasks)
 
+        assert sent.text == text
+        assert sent.compression_used == compression
+        sent_body = mc.commands.send_msg.await_args_list[0].kwargs["msg"]
+        assert all(call.kwargs["msg"] == sent_body for call in mc.commands.send_msg.await_args_list)
+        if compression != "none":
+            assert sent_body.startswith("s:" if compression == "smaz" else "s2:")
         assert mc.commands.send_msg.await_count == 3
         assert mc.commands.add_contact.await_count == 3
         assert mc.commands.send_msg.await_args_list[1].kwargs["attempt"] == 1
@@ -901,6 +913,39 @@ class TestOutgoingChannelBroadcast:
 
 class TestResendChannelMessage:
     """Test the user-triggered resend endpoint."""
+
+    async def test_compressed_channel_resends_reuse_exact_body(self, test_db):
+        mc = _make_mc(name="MyNode")
+        chan_key = "aa" * 16
+        await ChannelRepository.upsert(key=chan_key, name="#resend")
+        text = "this message has more information " * 3
+
+        with (
+            patch("app.routers.messages.radio_manager.require_connected", return_value=mc),
+            patch.object(radio_manager, "_meshcore", mc),
+            patch("app.routers.messages.broadcast_event"),
+        ):
+            sent = await send_channel_message(
+                SendChannelMessageRequest(channel_key=chan_key, text=text, compression="smaz2")
+            )
+            first = mc.commands.send_chan_msg.await_args.kwargs
+            assert first["msg"].startswith("s2:")
+            assert sent.compression_used == "smaz2"
+            assert sent.text == f"MyNode: {text}"
+            assert "wire_body" not in sent.model_dump()
+
+            await resend_channel_message(sent.id, new_timestamp=False)
+            assert mc.commands.send_chan_msg.await_args.kwargs == first
+
+            mc.self_info["name"] = "NewName"
+            with pytest.raises(HTTPException, match="Radio name changed"):
+                await resend_channel_message(sent.id, new_timestamp=False)
+            resent = await resend_channel_message(sent.id, new_timestamp=True)
+            assert mc.commands.send_chan_msg.await_args.kwargs["msg"] == first["msg"]
+            assert resent.message is not None
+            assert resent.message.text == f"NewName: {text}"
+            stored = await MessageRepository.get_by_id(resent.message_id)
+            assert stored is not None and stored.wire_body == first["msg"]
 
     @pytest.mark.asyncio
     async def test_resend_within_window_succeeds(self, test_db):
@@ -2019,15 +2064,17 @@ class TestChannelSendLockScope:
         assert observed_lock_states == [True]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("compression", ["none", "smaz", "smaz2"])
     async def test_channel_self_observation_during_send_reconciles_to_reserved_outgoing_row(
-        self, test_db
+        self, test_db, compression
     ):
         """A self-observation that arrives during send should update the reserved outgoing row."""
-        from app.services.messages import create_fallback_channel_message
+        from app.radio_sync import _store_pending_channel_message
 
         mc = _make_mc(name="TestNode")
         chan_key = "ef" * 16
         await ChannelRepository.upsert(key=chan_key, name="#race")
+        text = "this message has more information " * 3
 
         broadcasts = []
 
@@ -2037,17 +2084,15 @@ class TestChannelSendLockScope:
         async def send_with_self_observation(*args, **kwargs):
             timestamp_bytes = kwargs["timestamp"]
             sender_timestamp = int.from_bytes(timestamp_bytes, "little")
-            await create_fallback_channel_message(
-                conversation_key=chan_key.upper(),
-                message_text="Hello race",
-                sender_timestamp=sender_timestamp,
-                received_at=int(time.time()),
-                path="a1b2",
-                path_len=2,
-                txt_type=0,
-                sender_name="TestNode",
-                channel_name="#race",
-                broadcast_fn=capture_broadcast,
+            await _store_pending_channel_message(
+                mc,
+                {
+                    "channel_idx": kwargs["chan"],
+                    "text": f"TestNode: {kwargs['msg']}",
+                    "sender_timestamp": sender_timestamp,
+                    "path": "a1b2",
+                    "path_len": 2,
+                },
             )
             return _make_radio_result()
 
@@ -2057,11 +2102,17 @@ class TestChannelSendLockScope:
             patch("app.routers.messages.radio_manager.require_connected", return_value=mc),
             patch.object(radio_manager, "_meshcore", mc),
             patch("app.routers.messages.broadcast_event", side_effect=capture_broadcast),
+            patch("app.radio_sync.broadcast_event", side_effect=capture_broadcast),
+            patch(
+                "app.radio_sync._resolve_channel_for_pending_message",
+                return_value=(chan_key.upper(), "#race"),
+            ),
         ):
             message = await send_channel_message(
-                SendChannelMessageRequest(channel_key=chan_key, text="Hello race")
+                SendChannelMessageRequest(channel_key=chan_key, text=text, compression=compression)
             )
 
+        assert message.compression_used == compression
         assert message.outgoing is True
         assert message.acked == 1
         assert message.paths is not None

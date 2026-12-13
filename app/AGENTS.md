@@ -295,6 +295,7 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 - `POST /channels/{key}/mark-read`
 
 ### Messages
+- Direct and channel sends accept optional `compression` (`none`, `smaz`, `smaz2`) and report `compression_used`. `message_compression.py` decodes `s:`/`s2:` message bodies for packet and fallback ingestion. The `messages.wire_body` column retains compressed outgoing channel bodies for resends and is excluded from serialized messages.
 - `GET /messages` — list with filters; supports `q` (full-text search), `after`/`after_id` (forward cursor)
 - `GET /messages/around/{message_id}` — context messages around a target (for jump-to-message navigation)
 - `POST /messages/direct`

@@ -23,6 +23,14 @@ For advanced setup and troubleshooting see [README_ADVANCED.md](README_ADVANCED.
 > [!WARNING]
 > RemoteTerm does *full* management of the radio, meaning that once a radio is connected to RemoteTerm, all contacts/channels will be imported and offloaded to RemoteTerm and the contacts actually synced to the device will be governed by RemoteTerm. This means that RemoteTerm can be a poor fit for users who are looking to swap radios in and out, maintaining radio state (favorites, channels, etc.) irrespective of app usage.
 
+## Message compression
+
+The chat composer can send a direct or channel message as **Uncompressed** (the default), **SMAZ**, or **SMAZ2**. Select SMAZ to interoperate with clients that support the existing `s:` convention. Select SMAZ2 only when the receivers support `s2:`. If the encoded body is not smaller than the original UTF-8 text, RemoteTerm sends the message uncompressed and tells you.
+
+RemoteTerm automatically decodes both formats in incoming messages. Only the message body is compressed - the channel sender label is unchanged. The wire format is `s:` + standard padded Base64 of [SMAZ](https://github.com/antirez/smaz) bytes, or `s2:` + standard padded Base64 of [SMAZ2](https://github.com/antirez/smaz2/tree/71ecc43e9f4f992a3d160494ab780e81efb743da) bytes. For example, `s:AQEB` and `s2:gWUgZQ==` decode to `thethethe` and `the e`, respectively. Malformed envelopes display as received. A literal message that is itself a valid envelope will be interpreted as compressed by supporting clients.
+
+API clients can set `compression` to `none`, `smaz`, or `smaz2` on `POST /api/messages/direct` and `POST /api/messages/channel`; the response reports `compression_used`.
+
 ## Requirements
 
 - Python 3.11+
