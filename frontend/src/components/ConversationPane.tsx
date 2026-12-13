@@ -7,6 +7,7 @@ import { RawPacketFeedView } from './RawPacketFeedView';
 import { RoomServerPanel } from './RoomServerPanel';
 import { TracePane } from './TracePane';
 import type {
+  MessageCompression,
   Channel,
   Contact,
   Conversation,
@@ -78,7 +79,7 @@ interface ConversationPaneProps {
   onLoadNewer: () => Promise<void>;
   onJumpToBottom: () => void;
   onDismissUnreadMarker: () => void;
-  onSendMessage: (text: string) => Promise<void>;
+  onSendMessage: (text: string, compression?: MessageCompression) => Promise<void>;
   onToggleNotifications: () => void;
   pushSupported?: boolean;
   pushSubscribed?: boolean;
@@ -359,6 +360,7 @@ export function ConversationPane({
       )}
       {showRoomChat && !(activeConversation.type === 'contact' && isPrefixOnlyActiveContact) ? (
         <MessageInput
+          conversationId={`${activeConversation.type}:${activeConversation.id}`}
           ref={messageInputRef}
           onSend={onSendMessage}
           disabled={!health?.radio_connected}

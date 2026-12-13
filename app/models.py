@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.message_compression import Compression
 from app.path_utils import normalize_contact_route, normalize_route_override
 
 # Valid MeshCore contact types: 0=unknown, 1=client, 2=repeater, 3=room, 4=sensor.
@@ -418,6 +419,7 @@ class Message(BaseModel):
     type: str = Field(description="PRIV or CHAN")
     conversation_key: str = Field(description="User pubkey for PRIV, channel key for CHAN")
     text: str
+    wire_body: str | None = Field(default=None, exclude=True)
     sender_timestamp: int | None = None
     received_at: int
     paths: list[MessagePath] | None = Field(
@@ -445,6 +447,10 @@ class Message(BaseModel):
         default=None,
         description="Resolved region name for the transport code, if it matched a known region",
     )
+
+
+class SendMessageResponse(Message):
+    compression_used: Compression = "none"
 
 
 class MessagesAroundResponse(BaseModel):
@@ -524,6 +530,7 @@ class RawPacketDetail(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
+    compression: Compression = "none"
     text: str = Field(min_length=1)
 
 

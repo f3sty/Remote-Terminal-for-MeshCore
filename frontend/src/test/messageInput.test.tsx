@@ -5,7 +5,7 @@
  * behavior for both DM and channel conversations.
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { MessageInput } from '../components/MessageInput';
@@ -57,6 +57,18 @@ describe('MessageInput', () => {
   function getSendButton() {
     return screen.getByRole('button', { name: /send/i }) as HTMLButtonElement;
   }
+
+  it('sends the chosen compression mode and resets it after success', async () => {
+    renderInput({ conversationType: 'contact' });
+    const mode = screen.getByRole('combobox', { name: 'Message compression' });
+    expect(mode).toHaveValue('none');
+    fireEvent.change(mode, { target: { value: 'smaz2' } });
+    fireEvent.change(getInput(), { target: { value: 'Hello' } });
+    expect(screen.getByText(/5 bytes uncompressed/)).toBeVisible();
+    fireEvent.click(getSendButton());
+    expect(onSend).toHaveBeenCalledWith('Hello', 'smaz2');
+    await waitFor(() => expect(mode).toHaveValue('none'));
+  });
 
   describe('send button state', () => {
     it('is disabled when text is empty', () => {

@@ -305,6 +305,8 @@ export interface MessagePath {
   snr?: number | null;
 }
 
+export type MessageCompression = 'none' | 'smaz' | 'smaz2';
+
 export interface Message {
   id: number;
   type: 'PRIV' | 'CHAN';
@@ -328,6 +330,10 @@ export interface Message {
   transport_code?: number | null;
   /** Resolved region name for the transport code, if it matched a known region. */
   region?: string | null;
+}
+
+export interface SendMessageResponse extends Message {
+  compression_used: MessageCompression;
 }
 
 export interface MessagesAroundResponse {

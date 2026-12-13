@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from meshcore import EventType
 
+from app.message_compression import decode_message_body
 from app.models import CONTACT_TYPE_ROOM, Contact, ContactUpsert
 from app.packet_processor import process_raw_packet
 from app.repository import (
@@ -103,9 +104,10 @@ async def on_contact_message(event: "Event") -> None:
             contact_repository=ContactRepository,
             log=logger,
         )
+    text = payload.get("text", "")
     message = await ingest_fallback_direct_message(
         conversation_key=context.conversation_key,
-        text=payload.get("text", ""),
+        text=decode_message_body(text) if txt_type in (0, 2) else text,
         sender_timestamp=sender_timestamp,
         received_at=received_at,
         path=path,

@@ -9,7 +9,8 @@ from typing import Any
 from fastapi import HTTPException
 from meshcore import EventType
 
-from app.models import ResendChannelMessageResponse
+from app.message_compression import Compression, encode_message_body
+from app.models import Message, ResendChannelMessageResponse, SendMessageResponse
 from app.radio import RadioOperationBusyError
 from app.region_scope import is_unscoped, normalize_region_scope
 from app.repository import (
@@ -605,6 +606,32 @@ async def _retry_direct_message_until_acked(
         attempt += 1
 
 
+def _validate_wire_body(body: str, radio_name: str = "") -> None:
+    # Match the companion text budget used by the composer, including the channel prefix.
+    limit = 156 - (len(radio_name.encode("utf-8")) + 2 if radio_name else 0)
+    size = len(body.encode("utf-8"))
+    if "\x00" in body:
+        raise HTTPException(status_code=422, detail="Messages cannot contain null characters")
+    if size > limit:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Message body is {size} bytes after encoding; the radio limit is {limit} bytes",
+        )
+
+
+def _channel_resend_body(message: Message, radio_name: str, *, new_timestamp: bool) -> str:
+    if message.wire_body is not None:
+        if not new_timestamp and (message.sender_name or "") != radio_name:
+            raise HTTPException(
+                status_code=422,
+                detail="Radio name changed since the original send; resend with a fresh timestamp",
+            )
+        _validate_wire_body(message.wire_body, radio_name)
+        return message.wire_body
+    prefix = f"{radio_name}: " if radio_name else ""
+    return message.text.removeprefix(prefix)
+
+
 async def send_direct_message_to_contact(
     *,
     contact,
@@ -613,17 +640,20 @@ async def send_direct_message_to_contact(
     broadcast_fn: BroadcastFn,
     track_pending_ack_fn: TrackAckFn,
     now_fn: NowFn,
+    compression: Compression = "none",
     retry_task_scheduler: RetryTaskScheduler | None = None,
     retry_sleep_fn=None,
     message_repository=MessageRepository,
     contact_repository=ContactRepository,
-) -> Any:
+) -> SendMessageResponse:
     """Send a direct message and persist/broadcast the outgoing row."""
     if retry_task_scheduler is None:
         retry_task_scheduler = asyncio.create_task
     if retry_sleep_fn is None:
         retry_sleep_fn = asyncio.sleep
 
+    wire_body, compression_used = encode_message_body(text, compression)
+    _validate_wire_body(wire_body)
     contact_data = contact.to_radio_dict()
     sent_at: int | None = None
     sender_timestamp: int | None = None
@@ -651,7 +681,7 @@ async def send_direct_message_to_contact(
             )
             result = await mc.commands.send_msg(
                 dst=cached_contact,
-                msg=text,
+                msg=wire_body,
                 timestamp=sender_timestamp,
             )
 
@@ -708,13 +738,13 @@ async def send_direct_message_to_contact(
     )
     if ack_count > 0:
         message.acked = ack_count
-        return message
+        return SendMessageResponse(**message.model_dump(), compression_used=compression_used)
 
     if DM_SEND_MAX_ATTEMPTS > 1 and ack_code:
         retry_task_scheduler(
             _retry_direct_message_until_acked(
                 contact=contact,
-                text=text,
+                text=wire_body,
                 message_id=message.id,
                 sender_timestamp=sender_timestamp,
                 radio_manager=radio_manager,
@@ -726,7 +756,7 @@ async def send_direct_message_to_contact(
             )
         )
 
-    return message
+    return SendMessageResponse(**message.model_dump(), compression_used=compression_used)
 
 
 async def _channel_echo_watchdog(
@@ -778,12 +808,9 @@ async def _channel_echo_watchdog(
 
         timestamp_bytes = msg.sender_timestamp.to_bytes(4, "little")
 
-        # Strip sender name prefix to get the raw text for the radio
         async with radio_manager.radio_operation("echo_watchdog_resend", blocking=False) as mc:
             radio_name = mc.self_info.get("name", "") if mc.self_info else ""
-            text_to_send = msg.text
-            if radio_name and text_to_send.startswith(f"{radio_name}: "):
-                text_to_send = text_to_send[len(f"{radio_name}: ") :]
+            text_to_send = _channel_resend_body(msg, radio_name, new_timestamp=False)
 
             result = await send_channel_message_with_effective_scope(
                 mc=mc,
@@ -819,15 +846,17 @@ async def send_channel_message_to_channel(
     error_broadcast_fn: BroadcastFn,
     now_fn: NowFn,
     temp_radio_slot: int,
+    compression: Compression = "none",
     flood_scope_override: str | _ScopeUnset = SCOPE_UNSET,
     message_repository=MessageRepository,
-) -> Any:
+) -> SendMessageResponse:
     """Send a channel message and persist/broadcast the outgoing row.
 
     ``flood_scope_override`` is forwarded to the scoped send: a region name
     scopes this send, an empty string forces unscoped flood, and ``SCOPE_UNSET``
     falls back to the channel's persisted override.
     """
+    wire_body, compression_used = encode_message_body(text, compression)
     sent_at: int | None = None
     sender_timestamp: int | None = None
     radio_name = ""
@@ -838,6 +867,7 @@ async def send_channel_message_to_channel(
     try:
         async with radio_manager.radio_operation("send_channel_message") as mc:
             radio_name = mc.self_info.get("name", "") if mc.self_info else ""
+            _validate_wire_body(wire_body, radio_name)
             our_public_key = (mc.self_info.get("public_key") or None) if mc.self_info else None
             text_with_sender = f"{radio_name}: {text}" if radio_name else text
             logger.info("Sending channel message to %s: %s", channel.name, text[:50])
@@ -861,6 +891,7 @@ async def send_channel_message_to_channel(
                 channel_name=channel.name,
                 broadcast_fn=broadcast_fn,
                 broadcast=False,
+                wire_body=wire_body if compression_used != "none" else None,
                 message_repository=message_repository,
             )
             if outgoing_message is None:
@@ -874,7 +905,7 @@ async def send_channel_message_to_channel(
                 channel=channel,
                 channel_key=channel_key_upper,
                 key_bytes=key_bytes,
-                text=text,
+                text=wire_body,
                 timestamp_bytes=timestamp_bytes,
                 action_label="sending message",
                 radio_manager=radio_manager,
@@ -939,7 +970,7 @@ async def send_channel_message_to_channel(
     except Exception:
         logger.error("Echo watchdog setup failed", exc_info=True)
 
-    return outgoing_message
+    return SendMessageResponse(**outgoing_message.model_dump(), compression_used=compression_used)
 
 
 async def resend_channel_message_record(
@@ -976,10 +1007,12 @@ async def resend_channel_message_record(
         async with radio_manager.radio_operation("resend_channel_message") as mc:
             radio_name = mc.self_info.get("name", "") if mc.self_info else ""
             resend_public_key = (mc.self_info.get("public_key") or None) if mc.self_info else None
-            text_to_send = message.text
-            if radio_name and text_to_send.startswith(f"{radio_name}: "):
-                text_to_send = text_to_send[len(f"{radio_name}: ") :]
+            text_to_send = _channel_resend_body(message, radio_name, new_timestamp=new_timestamp)
             if new_timestamp:
+                if message.wire_body is not None:
+                    old_prefix = f"{message.sender_name}: " if message.sender_name else ""
+                    plaintext = message.text.removeprefix(old_prefix)
+                    stored_text = f"{radio_name}: {plaintext}" if radio_name else plaintext
                 sent_at = int(now_fn())
                 sender_timestamp = await allocate_outgoing_sender_timestamp(
                     message_repository=message_repository,
@@ -991,7 +1024,7 @@ async def resend_channel_message_record(
                 timestamp_bytes = sender_timestamp.to_bytes(4, "little")
                 new_message = await create_outgoing_channel_message(
                     conversation_key=message.conversation_key,
-                    text=message.text,
+                    text=stored_text,
                     sender_timestamp=sender_timestamp,
                     received_at=sent_at,
                     sender_name=radio_name or None,
@@ -999,6 +1032,7 @@ async def resend_channel_message_record(
                     channel_name=channel.name,
                     broadcast_fn=broadcast_fn,
                     broadcast=False,
+                    wire_body=message.wire_body,
                     message_repository=message_repository,
                 )
                 if new_message is None:
@@ -1051,7 +1085,7 @@ async def resend_channel_message_record(
         new_message = await build_stored_outgoing_channel_message(
             message_id=new_message.id,
             conversation_key=message.conversation_key,
-            text=message.text,
+            text=stored_text,
             sender_timestamp=sender_timestamp,
             received_at=sent_at,
             sender_name=radio_name or None,

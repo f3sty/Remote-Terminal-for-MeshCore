@@ -10,6 +10,7 @@ from app.models import (
     ResendChannelMessageResponse,
     SendChannelMessageRequest,
     SendDirectMessageRequest,
+    SendMessageResponse,
 )
 from app.repository import AmbiguousPublicKeyPrefixError, AppSettingsRepository, MessageRepository
 from app.services.message_send import (
@@ -86,8 +87,8 @@ async def list_messages(
     )
 
 
-@router.post("/direct", response_model=Message)
-async def send_direct_message(request: SendDirectMessageRequest) -> Message:
+@router.post("/direct", response_model=SendMessageResponse)
+async def send_direct_message(request: SendDirectMessageRequest) -> SendMessageResponse:
     """Send a direct message to a contact."""
     radio_manager.require_connected()
 
@@ -118,6 +119,7 @@ async def send_direct_message(request: SendDirectMessageRequest) -> Message:
     return await send_direct_message_to_contact(
         contact=db_contact,
         text=request.text,
+        compression=request.compression,
         radio_manager=radio_manager,
         broadcast_fn=broadcast_event,
         track_pending_ack_fn=track_pending_ack,
@@ -133,8 +135,8 @@ async def send_direct_message(request: SendDirectMessageRequest) -> Message:
 TEMP_RADIO_SLOT = 0
 
 
-@router.post("/channel", response_model=Message)
-async def send_channel_message(request: SendChannelMessageRequest) -> Message:
+@router.post("/channel", response_model=SendMessageResponse)
+async def send_channel_message(request: SendChannelMessageRequest) -> SendMessageResponse:
     """Send a message to a channel."""
     radio_manager.require_connected()
 
@@ -166,6 +168,7 @@ async def send_channel_message(request: SendChannelMessageRequest) -> Message:
         channel_key_upper=request.channel_key.upper(),
         key_bytes=key_bytes,
         text=request.text,
+        compression=request.compression,
         radio_manager=radio_manager,
         broadcast_fn=broadcast_event,
         error_broadcast_fn=broadcast_error,
