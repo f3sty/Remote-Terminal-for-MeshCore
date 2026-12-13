@@ -410,9 +410,17 @@ describe('RepeaterDashboard', () => {
     } as DOMRect);
 
     expect(separator).toHaveAttribute('aria-valuenow', '40');
-    fireEvent.pointerDown(separator, { pointerId: 1, clientY: 200 });
-    fireEvent.pointerMove(separator, { pointerId: 1, clientY: 300 });
-    fireEvent.pointerUp(separator, { pointerId: 1, clientY: 300 });
+    // jsdom lacks PointerEvent; use MouseEvent to retain the pointer coordinates.
+    for (const [type, clientY] of [
+      ['pointerdown', 200],
+      ['pointermove', 300],
+      ['pointerup', 300],
+    ] as const) {
+      fireEvent(
+        separator,
+        Object.assign(new MouseEvent(type, { bubbles: true, clientY }), { pointerId: 1 })
+      );
+    }
 
     expect(separator).toHaveAttribute('aria-valuenow', '50');
     const table = screen.getByRole('columnheader', { name: /last heard/i }).closest('table')!;

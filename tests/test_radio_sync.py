@@ -2060,8 +2060,35 @@ class TestPeriodicSyncLoopRaces:
 class TestCollectRepeaterTelemetryLpp:
     """Verify that _collect_repeater_telemetry fetches LPP sensors."""
 
+    @pytest.fixture
+    def contact(self):
+        contact = MagicMock(
+            spec_set=[
+                "public_key",
+                "name",
+                "type",
+                "effective_route_source",
+                "effective_route",
+                "to_radio_dict",
+            ]
+        )
+        contact.public_key = "aabbccddeeff11223344" + "00" * 23
+        contact.name = "TestRepeater"
+        contact.type = 2
+        contact.effective_route_source = "direct"
+        contact.effective_route = MagicMock(path="aa", path_len=1, path_hash_mode=0)
+        contact.to_radio_dict.return_value = {
+            "public_key": contact.public_key,
+            "adv_name": contact.name,
+            "type": contact.type,
+            "out_path": "aa",
+            "out_path_len": 1,
+            "out_path_hash_mode": 0,
+        }
+        return contact
+
     @pytest.mark.asyncio
-    async def test_lpp_sensors_included_in_data(self):
+    async def test_lpp_sensors_included_in_data(self, contact):
         from app.radio_sync import _collect_repeater_telemetry
 
         mc = MagicMock()
@@ -2076,11 +2103,6 @@ class TestCollectRepeaterTelemetryLpp:
             ]
         )
 
-        contact = MagicMock()
-        contact.public_key = "aabbccddeeff11223344"
-        contact.name = "TestRepeater"
-        contact.to_radio_dict.return_value = {}
-
         recorded_data = {}
 
         async def mock_record(public_key, timestamp, data):
@@ -2100,6 +2122,12 @@ class TestCollectRepeaterTelemetryLpp:
             result = await _collect_repeater_telemetry(mc, contact)
 
         assert result is True
+        mc.commands.req_status_sync.assert_awaited_once_with(
+            contact.public_key, timeout=20, min_timeout=5
+        )
+        mc.commands.req_telemetry_sync.assert_awaited_once_with(
+            contact.public_key, timeout=20, min_timeout=5
+        )
         assert "lpp_sensors" in recorded_data
         assert len(recorded_data["lpp_sensors"]) == 2
         assert recorded_data["lpp_sensors"][0]["type_name"] == "temperature"
@@ -2107,18 +2135,13 @@ class TestCollectRepeaterTelemetryLpp:
         assert recorded_data["lpp_sensors"][1]["type_name"] == "humidity"
 
     @pytest.mark.asyncio
-    async def test_lpp_failure_does_not_fail_collection(self):
+    async def test_lpp_failure_does_not_fail_collection(self, contact):
         from app.radio_sync import _collect_repeater_telemetry
 
         mc = MagicMock()
         mc.commands.add_contact = AsyncMock()
         mc.commands.req_status_sync = AsyncMock(return_value={"bat": 4100, "noise_floor": -110})
         mc.commands.req_telemetry_sync = AsyncMock(side_effect=Exception("no sensors"))
-
-        contact = MagicMock()
-        contact.public_key = "aabbccddeeff11223344"
-        contact.name = "TestRepeater"
-        contact.to_radio_dict.return_value = {}
 
         recorded_data = {}
 
@@ -2139,12 +2162,13 @@ class TestCollectRepeaterTelemetryLpp:
             result = await _collect_repeater_telemetry(mc, contact)
 
         assert result is True
+        mc.commands.req_telemetry_sync.assert_awaited_once()
         assert "lpp_sensors" not in recorded_data
         # Status data still present
         assert recorded_data["battery_volts"] == 4.1
 
     @pytest.mark.asyncio
-    async def test_lpp_multivalue_sensors_skipped(self):
+    async def test_lpp_multivalue_sensors_skipped(self, contact):
         from app.radio_sync import _collect_repeater_telemetry
 
         mc = MagicMock()
@@ -2156,11 +2180,6 @@ class TestCollectRepeaterTelemetryLpp:
                 {"channel": 3, "type": "gps", "value": {"lat": 1.0, "lon": 2.0, "alt": 3.0}},
             ]
         )
-
-        contact = MagicMock()
-        contact.public_key = "aabbccddeeff11223344"
-        contact.name = "TestRepeater"
-        contact.to_radio_dict.return_value = {}
 
         recorded_data = {}
 
@@ -2185,18 +2204,13 @@ class TestCollectRepeaterTelemetryLpp:
         assert recorded_data["lpp_sensors"][0]["type_name"] == "temperature"
 
     @pytest.mark.asyncio
-    async def test_lpp_none_response_no_sensors_key(self):
+    async def test_lpp_none_response_no_sensors_key(self, contact):
         from app.radio_sync import _collect_repeater_telemetry
 
         mc = MagicMock()
         mc.commands.add_contact = AsyncMock()
         mc.commands.req_status_sync = AsyncMock(return_value={"bat": 4000})
         mc.commands.req_telemetry_sync = AsyncMock(return_value=None)
-
-        contact = MagicMock()
-        contact.public_key = "aabbccddeeff11223344"
-        contact.name = "TestRepeater"
-        contact.to_radio_dict.return_value = {}
 
         recorded_data = {}
 
@@ -2214,8 +2228,11 @@ class TestCollectRepeaterTelemetryLpp:
             ),
             patch("app.fanout.manager.fanout_manager", mock_fanout),
         ):
-            await _collect_repeater_telemetry(mc, contact)
+            result = await _collect_repeater_telemetry(mc, contact)
 
+        assert result is True
+        mc.commands.req_telemetry_sync.assert_awaited_once()
+        assert recorded_data["battery_volts"] == 4.0
         assert "lpp_sensors" not in recorded_data
 
 

@@ -271,7 +271,7 @@ async def create_contact(
 ) -> Contact:
     """Create a new contact in the database.
 
-    If the contact already exists, updates the name (if provided).
+    If the contact already exists, updates the name and coordinates (if provided).
     If try_historical is True, attempts to decrypt historical DM packets.
     """
     # Validate hex format
@@ -283,12 +283,19 @@ async def create_contact(
     # Check if contact already exists
     existing = await ContactRepository.get_by_key(request.public_key)
     if existing:
-        # Update name if provided and record name history
-        if request.name:
-            await ContactRepository.upsert(existing.to_upsert(name=request.name))
+        if request.name or request.lat is not None or request.lon is not None:
+            await ContactRepository.upsert(
+                existing.to_upsert(
+                    name=request.name or existing.name,
+                    lat=request.lat if request.lat is not None else existing.lat,
+                    lon=request.lon if request.lon is not None else existing.lon,
+                )
+            )
             refreshed = await ContactRepository.get_by_key(request.public_key)
             if refreshed is not None:
                 existing = refreshed
+
+        if request.name:
             await record_contact_name_and_reconcile(
                 public_key=request.public_key,
                 contact_name=request.name,
@@ -321,6 +328,8 @@ async def create_contact(
         public_key=lower_key,
         name=request.name,
         type=request.type,
+        lat=request.lat,
+        lon=request.lon,
         on_radio=False,
     )
     await ContactRepository.upsert(contact_upsert)
@@ -468,7 +477,8 @@ async def request_trace(public_key: str) -> TraceResponse:
         )
 
     if event is None:
-        raise HTTPException(status_code=408, detail="No trace response heard")
+        # HTTP 408 can trigger automatic retries of this RF operation in browsers.
+        raise HTTPException(status_code=422, detail="No trace response heard")
 
     trace = event.payload
     path = trace.get("path", [])

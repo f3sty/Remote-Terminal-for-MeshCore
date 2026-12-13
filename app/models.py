@@ -223,6 +223,8 @@ class CreateContactRequest(BaseModel):
 
     public_key: str = Field(min_length=64, max_length=64, description="Public key (64-char hex)")
     name: str | None = Field(default=None, description="Display name for the contact")
+    lat: float | None = Field(default=None, ge=-90, le=90, description="Latitude in degrees")
+    lon: float | None = Field(default=None, ge=-180, le=180, description="Longitude in degrees")
     type: int = Field(
         default=0, ge=0, le=3, description="Contact type (0=unknown, 1=client, 2=repeater, 3=room)"
     )

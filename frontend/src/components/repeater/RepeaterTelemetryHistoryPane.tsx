@@ -13,7 +13,7 @@ import { Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Separator } from '../ui/separator';
-import { lppDisplayUnit } from './repeaterPaneShared';
+import { calculateLppPower, lppDisplayUnit } from './repeaterPaneShared';
 import { useDistanceUnit } from '../../contexts/DistanceUnitContext';
 import type { TelemetryHistoryEntry, TelemetryLppSensor, Contact } from '../../types';
 
@@ -349,9 +349,13 @@ export function TelemetryHistoryPane({
         uptime_seconds: d.uptime_seconds,
       };
       // Flatten LPP sensors into the point, converting units as needed
-      for (const { sensor: s, key } of assignLppKeys(d.lpp_sensors ?? [])) {
+      const sensors = d.lpp_sensors ?? [];
+      for (const { sensor: s, key } of assignLppKeys(sensors)) {
         if (typeof s.value === 'number') {
-          point[key] = lppDisplayUnit(s.type_name, s.value, distanceUnit).value;
+          // The reported power is quantized to whole watts; retain sub-watt readings.
+          const value =
+            s.type_name === 'power' ? (calculateLppPower(sensors, s.channel) ?? s.value) : s.value;
+          point[key] = lppDisplayUnit(s.type_name, value, distanceUnit).value;
         }
       }
       return point;

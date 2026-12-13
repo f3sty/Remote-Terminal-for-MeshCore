@@ -635,7 +635,7 @@ class TestTraceRoute:
         )
 
     @pytest.mark.asyncio
-    async def test_wait_timeout_returns_408(self, test_db):
+    async def test_wait_timeout_returns_422(self, test_db):
         mc = _mock_mc()
         await _insert_contact(KEY_A, name="Client", contact_type=1)
         mc.commands.send_trace = AsyncMock(
@@ -651,13 +651,13 @@ class TestTraceRoute:
             with pytest.raises(HTTPException) as exc:
                 await request_trace(KEY_A)
 
-        assert exc.value.status_code == 408
+        assert exc.value.status_code == 422
         mc.commands.send_trace.assert_awaited_once_with(
             path=KEY_A[:8],
             tag=1234,
             flags=2,
         )
-        assert mc.wait_for_event.await_args.kwargs["timeout"] == 48.0
+        assert mc.wait_for_event.await_args.kwargs["timeout"] == 45.0
 
     @pytest.mark.asyncio
     async def test_success_returns_remote_and_local_snr(self, test_db):
@@ -680,7 +680,7 @@ class TestTraceRoute:
         assert response.remote_snr == 5.5
         assert response.local_snr == 3.2
         assert response.path_len == 2
-        assert mc.wait_for_event.await_args.kwargs["timeout"] == 48.0
+        assert mc.wait_for_event.await_args.kwargs["timeout"] == 45.0
         mc.commands.send_trace.assert_awaited_once_with(
             path=KEY_A[:8],
             tag=1234,

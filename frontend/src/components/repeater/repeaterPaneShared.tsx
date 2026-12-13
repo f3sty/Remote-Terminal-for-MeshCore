@@ -228,6 +228,15 @@ export const LPP_UNIT_MAP: Record<string, string> = {
   colour: '',
 };
 
+/** Calculate watts from voltage and current on the same channel in one sample. */
+export function calculateLppPower(sensors: LppSensor[], channel: number): number | undefined {
+  const voltage = sensors.find((s) => s.channel === channel && s.type_name === 'voltage')?.value;
+  const current = sensors.find((s) => s.channel === channel && s.type_name === 'current')?.value;
+  if (typeof voltage !== 'number' || typeof current !== 'number') return undefined;
+  const watts = voltage * current;
+  return Number.isFinite(watts) ? watts : undefined;
+}
+
 /**
  * Return the display unit and converted value for an LPP sensor,
  * respecting the user's unit preference for temperature.

@@ -94,6 +94,55 @@ class TestCreateContact:
     """Test POST /api/contacts."""
 
     @pytest.mark.asyncio
+    async def test_create_with_location(self, test_db, client):
+        response = await client.post(
+            "/api/contacts",
+            json={"public_key": KEY_A, "lat": 51.5, "lon": -0.12},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["lat"] == 51.5
+        assert response.json()["lon"] == -0.12
+        contact = await ContactRepository.get_by_key(KEY_A)
+        assert (contact.lat, contact.lon) == (51.5, -0.12)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("updates", "expected"),
+        [
+            ({"lat": -33.9, "lon": 151.2}, (-33.9, 151.2)),
+            ({"lat": 0}, (0, -0.12)),
+            ({"lon": 0}, (51.5, 0)),
+            ({"name": "Renamed"}, (51.5, -0.12)),
+            ({"lat": None, "lon": None}, (51.5, -0.12)),
+        ],
+    )
+    async def test_update_location(self, test_db, client, updates, expected):
+        await _insert_contact(KEY_A, "Alice", lat=51.5, lon=-0.12, type=2)
+
+        with patch("app.websocket.broadcast_event") as mock_broadcast:
+            response = await client.post("/api/contacts", json={"public_key": KEY_A, **updates})
+
+        assert response.status_code == 200
+        data = response.json()
+        assert (data["lat"], data["lon"]) == expected
+        contact = await ContactRepository.get_by_key(KEY_A)
+        assert (contact.lat, contact.lon) == expected
+        assert contact.name == updates.get("name", "Alice")
+        assert contact.type == 2
+        mock_broadcast.assert_called_once_with("contact", contact.model_dump())
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "coordinates", [{"lat": 90.1}, {"lat": -90.1}, {"lon": 180.1}, {"lon": -180.1}]
+    )
+    async def test_invalid_location_rejected(self, test_db, client, coordinates):
+        response = await client.post("/api/contacts", json={"public_key": KEY_A, **coordinates})
+
+        assert response.status_code == 422
+        assert await ContactRepository.get_by_key(KEY_A) is None
+
+    @pytest.mark.asyncio
     async def test_create_new_contact(self, test_db, client):
         with patch("app.websocket.broadcast_event") as mock_broadcast:
             response = await client.post(

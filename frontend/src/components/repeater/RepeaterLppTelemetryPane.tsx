@@ -1,5 +1,12 @@
 import { useMemo } from 'react';
-import { RepeaterPane, NotFetched, LppSensorRow, formatLppLabel } from './repeaterPaneShared';
+import {
+  RepeaterPane,
+  NotFetched,
+  KvRow,
+  LppSensorRow,
+  calculateLppPower,
+  formatLppLabel,
+} from './repeaterPaneShared';
 import { useDistanceUnit } from '../../contexts/DistanceUnitContext';
 import type { RepeaterLppTelemetryResponse, PaneState } from '../../types';
 
@@ -36,9 +43,25 @@ export function LppTelemetryPane({
         <p className="text-sm text-muted-foreground">No sensor data available</p>
       ) : (
         <div className="space-y-0.5">
-          {data.sensors.map((sensor, i) => (
-            <LppSensorRow key={i} sensor={sensor} unitPref={distanceUnit} label={labels[i]} />
-          ))}
+          {data.sensors.map((sensor, i) => {
+            if (sensor.type_name === 'power' && typeof sensor.value === 'number') {
+              const watts = calculateLppPower(data.sensors, sensor.channel);
+
+              if (watts !== undefined) {
+                return (
+                  <KvRow
+                    key={i}
+                    label={labels[i]}
+                    value={`${sensor.value}W (${watts.toFixed(2)}W)`}
+                  />
+                );
+              }
+            }
+
+            return (
+              <LppSensorRow key={i} sensor={sensor} unitPref={distanceUnit} label={labels[i]} />
+            );
+          })}
         </div>
       )}
     </RepeaterPane>

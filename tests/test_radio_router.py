@@ -659,7 +659,7 @@ class TestTracePath:
         mc.wait_for_event.assert_awaited_once()
         assert mc.wait_for_event.await_args.kwargs["timeout"] == 150.0
         assert response.path_len == 2
-        assert response.timeout_seconds == 48.0
+        assert response.timeout_seconds == 45.0
         assert response.nodes[0].name == "Relay Alpha"
         assert response.nodes[0].snr == 7.5
         assert response.nodes[1].name == "Relay Beta"
@@ -709,7 +709,7 @@ class TestTracePath:
         assert "not a repeater" in exc.value.detail
 
     @pytest.mark.asyncio
-    async def test_returns_408_when_no_trace_response_is_heard(self):
+    async def test_returns_422_when_no_trace_response_is_heard(self):
         mc = _mock_meshcore_with_info()
         repeater = Contact(
             public_key="44" * 32,
@@ -751,7 +751,7 @@ class TestTracePath:
                     )
                 )
 
-        assert exc.value.status_code == 408
+        assert exc.value.status_code == 422
         assert "No trace response heard" in exc.value.detail
 
     @pytest.mark.asyncio
@@ -796,7 +796,7 @@ class TestTracePath:
         assert response.nodes[1].observed_hash == "bf"
 
     @pytest.mark.asyncio
-    async def test_trace_timeout_is_bounded_above_previous_30_second_limit(self):
+    async def test_trace_timeout_is_capped_at_45_seconds(self):
         mc = _mock_meshcore_with_info()
         repeater = Contact(
             public_key="55" * 32,
@@ -841,7 +841,7 @@ class TestTracePath:
                 )
             )
 
-        assert response.timeout_seconds == 120.0
+        assert response.timeout_seconds == 45.0
 
     @pytest.mark.asyncio
     async def test_discovers_all_supported_types(self):

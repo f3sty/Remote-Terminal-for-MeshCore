@@ -252,7 +252,7 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 - `GET /contacts`
 - `GET /contacts/analytics` — unified keyed-or-name analytics payload
 - `GET /contacts/repeaters/advert-paths` — recent advert paths for all contacts
-- `POST /contacts`
+- `POST /contacts` — create or update a contact; optional JSON `lat`/`lon` set coordinates independently (omitted or null values preserve existing coordinates)
 - `POST /contacts/bulk-delete`
 - `DELETE /contacts/{public_key}`
 - `POST /contacts/{public_key}/mark-read`
