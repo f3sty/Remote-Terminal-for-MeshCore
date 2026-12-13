@@ -14,6 +14,7 @@ import { Button } from './ui/button';
 import { toast } from './ui/sonner';
 import { cn } from '@/lib/utils';
 import type { MessageCompression } from '../types';
+import { isPublicChannelKey } from '../utils/publicChannel';
 import {
   getTextReplaceEnabled,
   getTextReplaceMapJson,
@@ -44,6 +45,7 @@ interface MessageInputProps {
   /** Conversation type for character limit calculation */
   conversationType?: 'contact' | 'channel' | 'raw';
   conversationId?: string;
+  compressionEnabled?: boolean;
   /** Sender name (radio name) for channel message limit calculation */
   senderName?: string;
 }
@@ -56,17 +58,28 @@ export interface MessageInputHandle {
 }
 
 export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(function MessageInput(
-  { onSend, disabled, placeholder, conversationType, conversationId, senderName },
+  {
+    onSend,
+    disabled,
+    placeholder,
+    conversationType,
+    conversationId,
+    compressionEnabled,
+    senderName,
+  },
   ref
 ) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [compression, setCompression] = useState<MessageCompression>('none');
-  const showCompression = conversationType === 'contact' || conversationType === 'channel';
+  const showCompression =
+    compressionEnabled === true &&
+    (conversationType === 'contact' ||
+      (conversationType === 'channel' && !!conversationId && !isPublicChannelKey(conversationId)));
   const compressing = showCompression && compression !== 'none';
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(() => setCompression('none'), [conversationId, conversationType]);
+  useEffect(() => setCompression('none'), [conversationId, conversationType, showCompression]);
 
   /** Resize textarea to fit content, clamped between 1 row and ~6 rows. */
   const autoResize = useCallback(() => {

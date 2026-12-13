@@ -1,3 +1,18 @@
+
+## [3.17.1-dev3] - 2026-12-13
+
+* Feature: SMAZ / SMAZ2 compression
+    - Auto-decompression always enabled
+    - Compression disabled by default (enable in Settings)
+    - Compression not available in Public channel
+* Feature: Allow lat/lon to be specified for contact upsert.
+    - This enables location to be set when importing contacts via API.
+* Feature: Sensor power value calculated from V*I, as only an unsigned int is available via telemetry.
+           Calculating provides both direction and magnitude (charge/discharge).
+* Misc: Increase the max number of tracked repeaters, but only track routed or direct.
+        i.e. Do not track repeater telemetry via flood.
+
+
 ## [3.17.1-dev2] - 2026-09-13
 
 * Feature: Update/append a repeater's neighbor list on fetch.

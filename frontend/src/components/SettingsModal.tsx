@@ -246,6 +246,8 @@ export function SettingsModal(props: SettingsModalProps) {
           {renderSectionHeader('local')}
           {isSectionVisible('local') && (
             <SettingsLocalSection
+              appSettings={appSettings}
+              onSaveAppSettings={onSaveAppSettings}
               onLocalLabelChange={onLocalLabelChange}
               contacts={contacts}
               channels={channels}

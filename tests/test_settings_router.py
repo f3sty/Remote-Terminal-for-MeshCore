@@ -22,6 +22,17 @@ from app.services.flood_scope import FORCE_UNSCOPED_FRAME
 
 class TestUpdateSettings:
     @pytest.mark.asyncio
+    async def test_message_compression_setting_round_trip(self, test_db, client):
+        assert (await client.get("/api/settings")).json()["message_compression_enabled"] is False
+        for enabled in (True, False):
+            response = await client.patch(
+                "/api/settings", json={"message_compression_enabled": enabled}
+            )
+            assert response.status_code == 200
+            assert response.json()["message_compression_enabled"] is enabled
+            assert (await AppSettingsRepository.get()).message_compression_enabled is enabled
+
+    @pytest.mark.asyncio
     async def test_forwards_only_provided_fields(self, test_db):
         result = await update_settings(
             AppSettingsUpdate(
@@ -229,7 +240,14 @@ class TestToggleTrackedTelemetry:
 
     async def _create_repeater(self, key: str, name: str = "TestRepeater") -> None:
         await ContactRepository.upsert(
-            ContactUpsert(public_key=key, name=name, type=CONTACT_TYPE_REPEATER)
+            ContactUpsert(
+                public_key=key,
+                name=name,
+                type=CONTACT_TYPE_REPEATER,
+                direct_path="",
+                direct_path_len=0,
+                direct_path_hash_mode=0,
+            )
         )
 
     @pytest.mark.asyncio
@@ -272,13 +290,36 @@ class TestToggleTrackedTelemetry:
         assert exc_info.value.status_code == 404
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("override", [False, True])
+    async def test_rejects_flood_route(self, test_db, override):
+        key = "aa" * 32
+        await ContactRepository.upsert(
+            ContactUpsert(
+                public_key=key,
+                type=CONTACT_TYPE_REPEATER,
+                direct_path_len=0 if override else -1,
+                direct_path_hash_mode=0 if override else -1,
+                route_override_path="" if override else None,
+                route_override_len=-1 if override else None,
+                route_override_hash_mode=-1 if override else None,
+            )
+        )
+        with pytest.raises(HTTPException, match="requires a direct or routed path"):
+            await toggle_tracked_telemetry(TrackedTelemetryRequest(public_key=key))
+        assert (await AppSettingsRepository.get()).tracked_telemetry_repeaters == []
+
+    @pytest.mark.asyncio
     async def test_rejects_when_limit_reached(self, test_db):
         existing_keys = []
-        for i in range(8):
+        for i in range(11):
             key = f"{i:02x}" * 32
             await self._create_repeater(key, name=f"Repeater{i}")
             existing_keys.append(key)
         await AppSettingsRepository.update(tracked_telemetry_repeaters=existing_keys)
+        last_key = "ee" * 32
+        await self._create_repeater(last_key)
+        result = await toggle_tracked_telemetry(TrackedTelemetryRequest(public_key=last_key))
+        assert result.tracked_telemetry_repeaters == [*existing_keys, last_key]
 
         new_key = "ff" * 32
         await self._create_repeater(new_key, name="NewRepeater")
@@ -287,13 +328,13 @@ class TestToggleTrackedTelemetry:
             await toggle_tracked_telemetry(TrackedTelemetryRequest(public_key=new_key))
         assert exc_info.value.status_code == 409
         detail = exc_info.value.detail
-        assert len(detail["tracked_telemetry_repeaters"]) == 8
+        assert len(detail["tracked_telemetry_repeaters"]) == 12
 
     @pytest.mark.asyncio
     async def test_remove_still_works_when_limit_reached(self, test_db):
         """Toggling OFF an already-tracked repeater should work even at max capacity."""
         keys = []
-        for i in range(8):
+        for i in range(12):
             key = f"{i:02x}" * 32
             await self._create_repeater(key)
             keys.append(key)
@@ -301,7 +342,7 @@ class TestToggleTrackedTelemetry:
 
         result = await toggle_tracked_telemetry(TrackedTelemetryRequest(public_key=keys[0]))
         assert keys[0] not in result.tracked_telemetry_repeaters
-        assert len(result.tracked_telemetry_repeaters) == 7
+        assert len(result.tracked_telemetry_repeaters) == 11
 
     @pytest.mark.asyncio
     async def test_toggle_response_includes_schedule(self, test_db):
@@ -315,7 +356,7 @@ class TestToggleTrackedTelemetry:
         assert result.schedule.tracked_count == 1
         # N=1 unlocks the full menu including 1h
         assert 1 in result.schedule.options
-        assert result.schedule.max_tracked == 8
+        assert result.schedule.max_tracked == 12
 
 
 class TestTelemetryIntervalValidation:
@@ -442,7 +483,14 @@ class TestRoutedHourlySetting:
     async def test_toggle_response_carries_routed_hourly(self, test_db):
         key = "bb" * 32
         await ContactRepository.upsert(
-            ContactUpsert(public_key=key, name="R2", type=CONTACT_TYPE_REPEATER)
+            ContactUpsert(
+                public_key=key,
+                name="R2",
+                type=CONTACT_TYPE_REPEATER,
+                direct_path="aa",
+                direct_path_len=1,
+                direct_path_hash_mode=0,
+            )
         )
         await AppSettingsRepository.update(telemetry_routed_hourly=True)
 

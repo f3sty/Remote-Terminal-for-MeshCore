@@ -88,6 +88,25 @@ describe('MessageList channel sender rendering', () => {
     expect(screen.queryByText('nl-gr')).not.toBeInTheDocument();
   });
 
+  it('shows compression metadata on incoming and outgoing messages only when compressed', () => {
+    render(
+      <MessageList
+        messages={[
+          createMessage({ sender_name: 'Alice', compression_used: 'smaz' }),
+          createMessage({ id: 2, outgoing: true, compression_used: 'smaz2' }),
+          createMessage({ id: 3, text: 'Alice: s:literal', compression_used: 'none' }),
+        ]}
+        contacts={[]}
+        loading={false}
+      />
+    );
+
+    expect(screen.getByTitle('Compression: SMAZ')).toHaveTextContent('s');
+    expect(screen.getByTitle('Compression: SMAZ2')).toHaveTextContent('s2');
+    expect(screen.getAllByTitle(/^Compression:/)).toHaveLength(2);
+    expect(screen.getByText('s:literal')).toBeInTheDocument();
+  });
+
   it('shows per-hop byte width in the path badge when the toggle is on', () => {
     render(
       <PathHopWidthProvider showPathHopWidth setShowPathHopWidth={() => {}}>

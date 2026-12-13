@@ -80,6 +80,7 @@ async def create_message_from_decrypted(
     packet_hash: str | None = None,
     transport_code: int | None = None,
     region: str | None = None,
+    wire_body: str | None = None,
 ) -> int | None:
     """Store a decrypted channel message via the shared message service."""
     return await _create_message_from_decrypted(
@@ -99,6 +100,7 @@ async def create_message_from_decrypted(
         packet_hash=packet_hash,
         transport_code=transport_code,
         region=region,
+        wire_body=wire_body,
     )
 
 
@@ -499,6 +501,7 @@ async def _process_group_text(
             channel_name=channel.name,
             sender=decrypted.sender,
             message_text=decrypted.message,
+            wire_body=decrypted.wire_body,
             timestamp=decrypted.timestamp,
             received_at=timestamp,
             path=packet_info.path.hex() if packet_info else None,

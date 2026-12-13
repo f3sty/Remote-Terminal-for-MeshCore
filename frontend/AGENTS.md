@@ -287,7 +287,8 @@ That gives the store a load-bearing invariant: **no ancestor of `MessageList` ma
 
 ### Message behavior
 
-- `MessageInput` offers per-send Uncompressed, SMAZ, and SMAZ2 modes. The backend decides whether the encoded message saves bytes; `useConversationActions` reports a fallback to uncompressed.
+- Settings → Local Configuration → UI Tweaks has a server-wide **Enable Message Compression** toggle (default off). When enabled, `MessageInput` offers per-send Uncompressed, SMAZ, and SMAZ2 modes for DMs and non-Public channels. The backend decides whether the encoded message saves bytes; `useConversationActions` reports a fallback to uncompressed.
+- `MessageList` shows `s` or `s2` alongside the timestamp and other metadata when `Message.compression_used` is SMAZ or SMAZ2.
 - Outgoing sends are added to UI after the send API returns (not pre-send optimistic insertion), then persisted server-side.
 - Backend also emits WS `message` for outgoing sends so other clients stay in sync.
 - ACK/repeat updates arrive as `message_acked` events.

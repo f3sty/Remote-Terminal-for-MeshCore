@@ -362,6 +362,18 @@ function RegionBadge({ region }: { region: string }) {
   );
 }
 
+function CompressionBadge({ mode }: { mode: Message['compression_used'] }) {
+  if (mode !== 'smaz' && mode !== 'smaz2') return null;
+  return (
+    <span
+      className="ml-1.5 align-middle text-[0.625rem] px-1.5 py-0.5 rounded bg-muted text-muted-foreground"
+      title={`Compression: ${mode.toUpperCase()}`}
+    >
+      {mode === 'smaz2' ? 's2' : 's'}
+    </span>
+  );
+}
+
 const RESEND_WINDOW_SECONDS = 30;
 const CORRUPT_SENDER_LABEL = '<No name -- corrupt packet?>';
 const ANALYZE_PACKET_NOTICE =
@@ -1312,6 +1324,7 @@ export function MessageList({
                           />
                         )}
                         {msg.region && <RegionBadge region={msg.region} />}
+                        <CompressionBadge mode={msg.compression_used} />
                       </div>
                     )}
                     <div className="break-words whitespace-pre-wrap">
@@ -1347,6 +1360,7 @@ export function MessageList({
                             />
                           )}
                           {msg.region && <RegionBadge region={msg.region} />}
+                          <CompressionBadge mode={msg.compression_used} />
                         </>
                       )}
                       {msg.outgoing &&

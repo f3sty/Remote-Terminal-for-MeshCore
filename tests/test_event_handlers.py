@@ -373,6 +373,7 @@ class TestContactMessageCLIFiltering:
             "type",
             "conversation_key",
             "text",
+            "compression_used",
             "sender_timestamp",
             "received_at",
             "paths",

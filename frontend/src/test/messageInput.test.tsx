@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import { MessageInput } from '../components/MessageInput';
 import { toast } from '../components/ui/sonner';
+import { PUBLIC_CHANNEL_KEY } from '../utils/publicChannel';
 
 // Mock sonner (toast)
 vi.mock('../components/ui/sonner', () => ({
@@ -36,6 +37,8 @@ describe('MessageInput', () => {
 
   function renderInput(props: {
     conversationType?: 'contact' | 'channel' | 'raw';
+    conversationId?: string;
+    compressionEnabled?: boolean;
     senderName?: string;
     disabled?: boolean;
   }) {
@@ -44,6 +47,8 @@ describe('MessageInput', () => {
         onSend={onSend}
         disabled={props.disabled ?? false}
         conversationType={props.conversationType}
+        conversationId={props.conversationId}
+        compressionEnabled={props.compressionEnabled}
         senderName={props.senderName}
         placeholder="Type a message..."
       />
@@ -58,16 +63,36 @@ describe('MessageInput', () => {
     return screen.getByRole('button', { name: /send/i }) as HTMLButtonElement;
   }
 
-  it('sends the chosen compression mode and resets it after success', async () => {
-    renderInput({ conversationType: 'contact' });
-    const mode = screen.getByRole('combobox', { name: 'Message compression' });
-    expect(mode).toHaveValue('none');
-    fireEvent.change(mode, { target: { value: 'smaz2' } });
+  it.each(['contact', 'channel'] as const)(
+    'sends the chosen compression mode and resets it after success in a %s',
+    async (conversationType) => {
+      renderInput({ conversationType, conversationId: 'non-public', compressionEnabled: true });
+      const mode = screen.getByRole('combobox', { name: 'Message compression' });
+      expect(mode).toHaveValue('none');
+      fireEvent.change(mode, { target: { value: 'smaz2' } });
+      fireEvent.change(getInput(), { target: { value: 'Hello' } });
+      expect(screen.getByText(/5 bytes uncompressed/)).toBeVisible();
+      fireEvent.click(getSendButton());
+      expect(onSend).toHaveBeenCalledWith('Hello', 'smaz2');
+      await waitFor(() => expect(mode).toHaveValue('none'));
+    }
+  );
+
+  it.each([
+    { conversationType: 'contact' as const },
+    { conversationType: 'channel' as const, conversationId: 'private' },
+    {
+      conversationType: 'channel' as const,
+      conversationId: PUBLIC_CHANNEL_KEY.toLowerCase(),
+      compressionEnabled: true,
+    },
+  ])('hides compression and sends plain text for %j', async (props) => {
+    renderInput(props);
+    expect(screen.queryByRole('combobox', { name: 'Message compression' })).not.toBeInTheDocument();
     fireEvent.change(getInput(), { target: { value: 'Hello' } });
-    expect(screen.getByText(/5 bytes uncompressed/)).toBeVisible();
     fireEvent.click(getSendButton());
-    expect(onSend).toHaveBeenCalledWith('Hello', 'smaz2');
-    await waitFor(() => expect(mode).toHaveValue('none'));
+    expect(onSend).toHaveBeenCalledWith('Hello');
+    await waitFor(() => expect(getInput()).toHaveValue(''));
   });
 
   describe('send button state', () => {

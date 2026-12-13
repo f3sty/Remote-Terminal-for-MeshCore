@@ -21,7 +21,7 @@ from app.telemetry_interval import (
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])
 
-MAX_TRACKED_TELEMETRY_REPEATERS = 8
+MAX_TRACKED_TELEMETRY_REPEATERS = 12
 MAX_TRACKED_TELEMETRY_CONTACTS = 8
 
 
@@ -73,6 +73,9 @@ class AppSettingsUpdate(BaseModel):
     auto_resend_channel: bool | None = Field(
         default=None,
         description="Auto-resend channel messages once if no echo heard within 2 seconds",
+    )
+    message_compression_enabled: bool | None = Field(
+        default=None, description="Allow outgoing message compression outside the Public channel"
     )
     telemetry_interval_hours: int | None = Field(
         default=None,
@@ -262,6 +265,8 @@ async def update_settings(update: AppSettingsUpdate) -> AppSettings:
     # Auto-resend channel
     if update.auto_resend_channel is not None:
         kwargs["auto_resend_channel"] = update.auto_resend_channel
+    if update.message_compression_enabled is not None:
+        kwargs["message_compression_enabled"] = update.message_compression_enabled
 
     # Telemetry interval preference. Invalid values fall back to default
     # rather than 400-ing so a stale client can't brick settings saves.
@@ -384,8 +389,8 @@ async def toggle_blocked_name(request: BlockNameRequest) -> AppSettings:
 async def toggle_tracked_telemetry(request: TrackedTelemetryRequest) -> TrackedTelemetryResponse:
     """Toggle periodic telemetry collection for a repeater.
 
-    Max 8 repeaters may be tracked. Returns 409 if the limit is reached and
-    the requested repeater is not already tracked.
+    Up to 12 repeaters with a direct or routed path may be enrolled.
+    Returns 409 if adding another repeater would exceed the limit.
     """
     key = request.public_key.lower()
     settings = await AppSettingsRepository.get()
@@ -419,6 +424,10 @@ async def toggle_tracked_telemetry(request: TrackedTelemetryRequest) -> TrackedT
         raise HTTPException(status_code=404, detail="Contact not found")
     if contact.type != CONTACT_TYPE_REPEATER:
         raise HTTPException(status_code=400, detail="Contact is not a repeater")
+    if contact.effective_route is None or contact.effective_route.path_len < 0:
+        raise HTTPException(
+            status_code=400, detail="Repeater tracking requires a direct or routed path"
+        )
 
     if len(current) >= MAX_TRACKED_TELEMETRY_REPEATERS:
         names = await _resolve_names(current)

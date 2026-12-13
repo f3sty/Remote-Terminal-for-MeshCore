@@ -42,7 +42,7 @@ class AppSettingsRepository:
                    advert_interval, last_advert_time, flood_scope, known_regions,
                    blocked_keys, blocked_names, discovery_blocked_types,
                    tracked_telemetry_repeaters, tracked_telemetry_contacts,
-                   auto_resend_channel,
+                   auto_resend_channel, message_compression_enabled,
                    telemetry_interval_hours, telemetry_routed_hourly
             FROM app_settings WHERE id = 1
             """
@@ -138,6 +138,11 @@ class AppSettingsRepository:
         except (KeyError, TypeError):
             telemetry_routed_hourly = False
 
+        try:
+            message_compression_enabled = bool(row["message_compression_enabled"])
+        except (IndexError, KeyError):
+            message_compression_enabled = False
+
         return AppSettings(
             max_radio_contacts=row["max_radio_contacts"],
             auto_decrypt_dm_on_advert=bool(row["auto_decrypt_dm_on_advert"]),
@@ -152,6 +157,7 @@ class AppSettingsRepository:
             tracked_telemetry_repeaters=tracked_telemetry_repeaters,
             tracked_telemetry_contacts=tracked_telemetry_contacts,
             auto_resend_channel=auto_resend_channel,
+            message_compression_enabled=message_compression_enabled,
             telemetry_interval_hours=telemetry_interval_hours,
             telemetry_routed_hourly=telemetry_routed_hourly,
         )
@@ -175,6 +181,7 @@ class AppSettingsRepository:
         auto_resend_channel: bool | None = None,
         telemetry_interval_hours: int | None = None,
         telemetry_routed_hourly: bool | None = None,
+        message_compression_enabled: bool | None = None,
     ) -> None:
         """Apply field updates using an already-acquired connection.
 
@@ -235,6 +242,9 @@ class AppSettingsRepository:
         if auto_resend_channel is not None:
             updates.append("auto_resend_channel = ?")
             params.append(1 if auto_resend_channel else 0)
+        if message_compression_enabled is not None:
+            updates.append("message_compression_enabled = ?")
+            params.append(int(message_compression_enabled))
 
         if telemetry_interval_hours is not None:
             updates.append("telemetry_interval_hours = ?")
@@ -275,6 +285,7 @@ class AppSettingsRepository:
         auto_resend_channel: bool | None = None,
         telemetry_interval_hours: int | None = None,
         telemetry_routed_hourly: bool | None = None,
+        message_compression_enabled: bool | None = None,
     ) -> AppSettings:
         """Update app settings. Only provided fields are updated."""
         async with db.tx() as conn:
@@ -295,6 +306,7 @@ class AppSettingsRepository:
                 auto_resend_channel=auto_resend_channel,
                 telemetry_interval_hours=telemetry_interval_hours,
                 telemetry_routed_hourly=telemetry_routed_hourly,
+                message_compression_enabled=message_compression_enabled,
             )
             return await AppSettingsRepository._get_in_conn(conn)
 

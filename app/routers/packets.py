@@ -97,6 +97,7 @@ async def _run_historical_channel_decryption(
                 channel_name=display_name,
                 sender=result.sender,
                 message_text=result.message,
+                wire_body=result.wire_body,
                 timestamp=result.timestamp,
                 received_at=packet_timestamp,
                 path=path_hex,

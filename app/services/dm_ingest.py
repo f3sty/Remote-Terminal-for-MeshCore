@@ -157,6 +157,7 @@ async def _store_direct_message(
     packet_hash: str | None = None,
     transport_code: int | None = None,
     region: str | None = None,
+    wire_body: str | None = None,
     message_repository=MessageRepository,
     contact_repository=ContactRepository,
     raw_packet_repository=RawPacketRepository,
@@ -217,6 +218,7 @@ async def _store_direct_message(
             sender_name=sender_name,
             transport_code=transport_code,
             region=region,
+            wire_body=wire_body,
         )
         if msg_id is None:
             await handle_duplicate_message(
@@ -254,6 +256,7 @@ async def _store_direct_message(
             packet_id=packet_id,
             transport_code=transport_code,
             region=region,
+            wire_body=wire_body,
         )
         broadcast_message(
             message=message, broadcast_fn=broadcast_fn, realtime=realtime, packet_hash=packet_hash
@@ -334,6 +337,7 @@ async def ingest_decrypted_direct_message(
         packet_id=packet_id,
         conversation_key=conversation_key,
         text=decrypted.message,
+        wire_body=decrypted.wire_body,
         sender_timestamp=decrypted.timestamp,
         received_at=received,
         path=path,
@@ -382,11 +386,13 @@ async def ingest_fallback_direct_message(
     sender_key: str | None,
     broadcast_fn: BroadcastFn,
     update_last_contacted_key: str | None = None,
+    wire_body: str | None = None,
 ) -> Message | None:
     return await _store_direct_message(
         packet_id=None,
         conversation_key=conversation_key,
         text=text,
+        wire_body=wire_body,
         sender_timestamp=sender_timestamp,
         received_at=received_at,
         path=path,

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from meshcore import EventType
 
 import app.services.message_send as message_send_service
+from app.channel_constants import PUBLIC_CHANNEL_KEY
 from app.models import (
     SendChannelMessageRequest,
     SendDirectMessageRequest,
@@ -309,6 +310,7 @@ class TestOutgoingDMBroadcast:
     async def test_send_dm_background_retries_reset_path_before_final_attempt(
         self, test_db, compression
     ):
+        await AppSettingsRepository.update(message_compression_enabled=compression != "none")
         mc = _make_mc()
         pub_key = "fc" * 32
         await _insert_contact(pub_key, "Alice")
@@ -911,10 +913,50 @@ class TestOutgoingChannelBroadcast:
         assert radio_manager.get_cached_channel_slot(chan_key) is None
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("destination", "enabled", "compression", "text", "error"),
+    [
+        ("direct", False, "smaz", "Hello", "disabled in Settings"),
+        ("channel", False, "smaz2", "Hello", "disabled in Settings"),
+        ("public", True, "smaz", "Hello", "disabled in the Public channel"),
+        ("public", True, "none", "s2:gWUgZQ==", "disabled in the Public channel"),
+    ],
+)
+async def test_compression_policy_blocks_transmission(
+    test_db, destination, enabled, compression, text, error
+):
+    if enabled:
+        await AppSettingsRepository.update(message_compression_enabled=True)
+    mc = _make_mc()
+    with (
+        patch("app.routers.messages.radio_manager.require_connected", return_value=mc),
+        patch.object(radio_manager, "_meshcore", mc),
+    ):
+        if destination == "direct":
+            key = "fc" * 32
+            await _insert_contact(key, "Alice")
+            with pytest.raises(HTTPException, match=error) as exc:
+                await send_direct_message(
+                    SendDirectMessageRequest(destination=key, text=text, compression=compression)
+                )
+        else:
+            key = PUBLIC_CHANNEL_KEY.lower() if destination == "public" else "aa" * 16
+            await ChannelRepository.upsert(key=key, name="#test")
+            with pytest.raises(HTTPException, match=error) as exc:
+                await send_channel_message(
+                    SendChannelMessageRequest(channel_key=key, text=text, compression=compression)
+                )
+    assert exc.value.status_code == 422
+    mc.commands.send_msg.assert_not_awaited()
+    mc.commands.send_chan_msg.assert_not_awaited()
+
+
 class TestResendChannelMessage:
     """Test the user-triggered resend endpoint."""
 
     async def test_compressed_channel_resends_reuse_exact_body(self, test_db):
+        await AppSettingsRepository.update(message_compression_enabled=True)
         mc = _make_mc(name="MyNode")
         chan_key = "aa" * 16
         await ChannelRepository.upsert(key=chan_key, name="#resend")
@@ -946,6 +988,12 @@ class TestResendChannelMessage:
             assert resent.message.text == f"NewName: {text}"
             stored = await MessageRepository.get_by_id(resent.message_id)
             assert stored is not None and stored.wire_body == first["msg"]
+
+            await AppSettingsRepository.update(message_compression_enabled=False)
+            count = mc.commands.send_chan_msg.await_count
+            with pytest.raises(HTTPException, match="disabled in Settings"):
+                await resend_channel_message(resent.message_id, new_timestamp=True)
+            assert mc.commands.send_chan_msg.await_count == count
 
     @pytest.mark.asyncio
     async def test_resend_within_window_succeeds(self, test_db):
@@ -2071,6 +2119,7 @@ class TestChannelSendLockScope:
         """A self-observation that arrives during send should update the reserved outgoing row."""
         from app.radio_sync import _store_pending_channel_message
 
+        await AppSettingsRepository.update(message_compression_enabled=compression != "none")
         mc = _make_mc(name="TestNode")
         chan_key = "ef" * 16
         await ChannelRepository.upsert(key=chan_key, name="#race")

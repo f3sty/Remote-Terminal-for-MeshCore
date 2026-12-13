@@ -47,3 +47,4 @@ export const SETTINGS_SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   statistics: BarChart3,
   about: Info,
 };
+export const MAX_TRACKED_REPEATERS = 12;

@@ -210,7 +210,7 @@ Both traffic buckets come from one 24h raw-packet scan (`_packet_shape_24h`) sha
 - `broadcast_event()` in `websocket.py` dispatches to the fanout manager for `message`, `raw_packet`, and `contact` events.
 - `on_message` and `on_raw` are scope-gated. `on_contact`, `on_telemetry`, and `on_health` are dispatched to all modules unconditionally (modules filter internally).
 - Repeater telemetry broadcasts are emitted after `RepeaterTelemetryRepository.record()` in both `radio_sync.py` (auto-collect) and `routers/repeaters.py` (manual fetch). Contact LPP telemetry is similarly recorded to `ContactTelemetryRepository` and dispatched to fanout.
-- The telemetry collection loop in `radio_sync.py` is unified: it iterates over both `tracked_telemetry_repeaters` and `tracked_telemetry_contacts`, dispatching to `_collect_repeater_telemetry` (type 2) or `_collect_contact_telemetry` (others). The daily check ceiling uses the combined count.
+- The telemetry collection loop in `radio_sync.py` polls tracked repeaters and non-repeater contacts. Up to 12 repeaters may be enrolled, and only those with a non-flood effective route are polled. Existing enrollments pause while flood-routed, including forced-flood overrides.
 - The 60-second radio stats sampling loop in `radio_stats.py` dispatches an enriched health snapshot (radio identity + full stats) to all fanout modules after each sample.
 - Community MQTT publishes raw packets only, but its derived `path` field for direct packets is emitted as comma-separated hop identifiers, not flat path bytes.
 - See `app/fanout/AGENTS_fanout.md` for full architecture details and event payload shapes.
@@ -295,7 +295,9 @@ Web Push is a standalone subsystem in `app/push/`, separate from the fanout modu
 - `POST /channels/{key}/mark-read`
 
 ### Messages
-- Direct and channel sends accept optional `compression` (`none`, `smaz`, `smaz2`) and report `compression_used`. `message_compression.py` decodes `s:`/`s2:` message bodies for packet and fallback ingestion. The `messages.wire_body` column retains compressed outgoing channel bodies for resends and is excluded from serialized messages.
+- Direct and channel sends accept optional `compression` (`none`, `smaz`, `smaz2`). REST and WebSocket messages report `compression_used`. `message_compression.py` decodes `s:`/`s2:` message bodies for packet and fallback ingestion. `messages.wire_body` retains successfully decoded or compressed bodies for the indicator and for channel resends; it is excluded from serialized messages.
+- Outgoing compression requires the server-wide `message_compression_enabled` setting (default off) and is always blocked for the Public channel, including resends. Incoming decoding does not depend on this setting.
+- Migration 067 decodes incoming compression envelopes previously stored as message text, preserving message IDs and packet links. If the plaintext already exists under the same dedup key, the original row is preserved and decoded on read.
 - `GET /messages` — list with filters; supports `q` (full-text search), `after`/`after_id` (forward cursor)
 - `GET /messages/around/{message_id}` — context messages around a target (for jump-to-message navigation)
 - `POST /messages/direct`

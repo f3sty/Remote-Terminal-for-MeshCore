@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
     discovery_blocked_types TEXT DEFAULT '[]',
     tracked_telemetry_repeaters TEXT DEFAULT '[]',
     auto_resend_channel INTEGER DEFAULT 0,
+    message_compression_enabled INTEGER NOT NULL DEFAULT 0,
     telemetry_interval_hours INTEGER DEFAULT 8,
     vapid_private_key TEXT DEFAULT '',
     vapid_public_key TEXT DEFAULT '',

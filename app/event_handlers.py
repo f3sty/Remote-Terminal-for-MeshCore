@@ -105,9 +105,11 @@ async def on_contact_message(event: "Event") -> None:
             log=logger,
         )
     text = payload.get("text", "")
+    text, wire_body = decode_message_body(text) if txt_type in (0, 2) else (text, None)
     message = await ingest_fallback_direct_message(
         conversation_key=context.conversation_key,
-        text=decode_message_body(text) if txt_type in (0, 2) else text,
+        text=text,
+        wire_body=wire_body,
         sender_timestamp=sender_timestamp,
         received_at=received_at,
         path=path,

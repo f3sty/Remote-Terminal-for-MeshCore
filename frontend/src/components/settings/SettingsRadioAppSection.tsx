@@ -8,6 +8,7 @@ import { formatTime } from '../../utils/messageParser';
 import { lppDisplayUnit } from '../repeater/repeaterPaneShared';
 import { useDistanceUnit } from '../../contexts/DistanceUnitContext';
 import { BulkDeleteContactsModal } from './BulkDeleteContactsModal';
+import { MAX_TRACKED_REPEATERS } from './settingsConstants';
 import type {
   AppSettings,
   AppSettingsUpdate,
@@ -150,8 +151,10 @@ export function SettingsRadioAppSection({
           Repeaters opted into automatic telemetry collection are polled on a scheduled interval. To
           limit mesh traffic, the app caps telemetry at 24 checks per day across all tracked
           repeaters — so fewer tracked repeaters allows shorter intervals, and more tracked
-          repeaters forces longer ones. Up to {schedule?.max_tracked ?? 8} repeaters may be tracked
-          at once ({trackedTelemetryRepeaters.length} / {schedule?.max_tracked ?? 8} slots used).
+          repeaters forces longer ones. Up to {schedule?.max_tracked ?? MAX_TRACKED_REPEATERS}{' '}
+          repeaters may be enrolled ({trackedTelemetryRepeaters.length} /{' '}
+          {schedule?.max_tracked ?? MAX_TRACKED_REPEATERS} slots used). Polling pauses when a
+          repeater has no direct or routed path.
         </p>
 
         <div className="space-y-1.5">
@@ -206,17 +209,14 @@ export function SettingsRadioAppSection({
           <div>
             <span className="text-sm">Poll direct/routed-path repeaters hourly</span>
             <p className="text-[0.8125rem] text-muted-foreground">
-              When enabled, tracked repeaters with a direct or routed path (not flood) are polled
-              every hour instead of on the scheduled interval above. Flood-only repeaters still
-              follow the normal schedule.
+              Enable hourly polls for tracked repeaters that have a direct or routed path.
             </p>
           </div>
         </label>
 
-        {schedule?.next_run_at != null && (
+        {!schedule?.routed_hourly && schedule?.next_run_at != null && (
           <p className="text-xs text-muted-foreground">
-            {schedule.routed_hourly ? 'Next flood run at' : 'Next run at'}{' '}
-            {formatTime(schedule.next_run_at)} (UTC).
+            Next run at {formatTime(schedule.next_run_at)} (UTC).
           </p>
         )}
         {schedule?.next_routed_run_at != null && (
@@ -263,6 +263,9 @@ export function SettingsRadioAppSection({
                         >
                           {routeLabel}
                         </span>
+                        {!hasRealPath && (
+                          <span className="text-xs text-muted-foreground">Tracking paused</span>
+                        )}
                       </div>
                     </div>
                     {onToggleTrackedTelemetry && (

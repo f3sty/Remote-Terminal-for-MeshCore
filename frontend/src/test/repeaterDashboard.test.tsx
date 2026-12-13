@@ -801,6 +801,18 @@ describe('RepeaterDashboard', () => {
       expect(screen.getByText(/No history yet/)).toBeInTheDocument();
     });
 
+    it('disables flood-only enrollment but lets an already enrolled repeater be removed', () => {
+      mockHook.loggedIn = true;
+      const { rerender } = render(<RepeaterDashboard {...defaultProps} />);
+
+      expect(screen.getByRole('button', { name: /Opt Repeater into/ })).toBeDisabled();
+      expect(screen.getByText(/requires a direct or routed path/)).toBeVisible();
+
+      rerender(<RepeaterDashboard {...defaultProps} trackedTelemetryRepeaters={[REPEATER_KEY]} />);
+      expect(screen.getByText(/Tracking is paused/)).toBeVisible();
+      expect(screen.getByRole('button', { name: /Remove Repeater from/ })).toBeEnabled();
+    });
+
     it('updates history from live status fetch', async () => {
       const { api } = await import('../api');
       const historySpy = vi.mocked(api.repeaterTelemetryHistory);

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { ChevronRight, Logs, MessageSquare, Send, Settings, X } from 'lucide-react';
 import { toast } from '../ui/sonner';
 import { usePush } from '../../contexts/PushSubscriptionContext';
-import type { Channel, Contact } from '../../types';
+import type { AppSettings, AppSettingsUpdate, Channel, Contact } from '../../types';
 import { getContactDisplayName } from '../../utils/pubkey';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -223,11 +223,15 @@ function PushDeviceManagement({
 }
 
 export function SettingsLocalSection({
+  appSettings,
+  onSaveAppSettings,
   onLocalLabelChange,
   contacts,
   channels,
   className,
 }: {
+  appSettings: AppSettings | null;
+  onSaveAppSettings: (update: AppSettingsUpdate) => Promise<void>;
   onLocalLabelChange?: (label: LocalLabel) => void;
   contacts?: Contact[];
   channels?: Channel[];
@@ -389,6 +393,26 @@ export function SettingsLocalSection({
               <Label htmlFor="auto-focus-input">Auto-Focus Message Input</Label>
               <p className="text-[0.8125rem] text-muted-foreground">
                 Place the cursor in the message input when switching conversations. Desktop only.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3 rounded-md border border-border/60 p-3">
+            <Checkbox
+              id="message-compression-enabled"
+              checked={appSettings?.message_compression_enabled ?? false}
+              disabled={!appSettings}
+              onCheckedChange={(checked) =>
+                onSaveAppSettings({ message_compression_enabled: checked === true })
+              }
+              className="mt-0.5"
+            />
+            <div className="space-y-1">
+              <Label htmlFor="message-compression-enabled">Enable Message Compression</Label>
+              <p className="text-[0.8125rem] text-muted-foreground">
+                Show SMAZ and SMAZ2 options for direct messages and channels other than Public. This
+                setting applies to everyone using this server. Recipients need a compatible client
+                to read compressed messages.
               </p>
             </div>
           </div>

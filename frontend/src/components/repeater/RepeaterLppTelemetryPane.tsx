@@ -44,28 +44,18 @@ export function LppTelemetryPane({
       ) : (
         <div className="space-y-0.5">
           {data.sensors.map((sensor, i) => {
-            const voltage = data.sensors.find(
-              (s) => s.channel === sensor.channel && s.type_name === 'voltage'
-            );
-            const current = data.sensors.find(
-              (s) => s.channel === sensor.channel && s.type_name === 'current'
-            );
-            const calculatedPower =
-              sensor.type_name === 'power' &&
-              typeof sensor.value === 'number' &&
-              typeof voltage?.value === 'number' &&
-              typeof current?.value === 'number'
-                ? voltage.value * current.value
-                : undefined;
+            if (sensor.type_name === 'power' && typeof sensor.value === 'number') {
+              const watts = calculateLppPower(data.sensors, sensor.channel);
 
-            if (calculatedPower !== undefined) {
-              return (
-                <KvRow
-                  key={i}
-                  label={labels[i]}
-                  value={`${sensor.value}W (${calculatedPower.toFixed(2)}W)`}
-                />
-              );
+              if (watts !== undefined) {
+                return (
+                  <KvRow
+                    key={i}
+                    label={labels[i]}
+                    value={`${sensor.value}W (${watts.toFixed(2)}W)`}
+                  />
+                );
+              }
             }
 
             return (

@@ -9,7 +9,8 @@ from typing import Any
 from fastapi import HTTPException
 from meshcore import EventType
 
-from app.message_compression import Compression, encode_message_body
+from app.channel_constants import is_public_channel_key
+from app.message_compression import Compression, decode_message_body, encode_message_body
 from app.models import Message, ResendChannelMessageResponse, SendMessageResponse
 from app.radio import RadioOperationBusyError
 from app.region_scope import is_unscoped, normalize_region_scope
@@ -495,6 +496,7 @@ async def _retry_direct_message_until_acked(
     message_repository,
 ) -> None:
     next_wait_timeout_ms = wait_timeout_ms
+    _, compressed_body = decode_message_body(text)
     attempt = 1
     while attempt < DM_SEND_MAX_ATTEMPTS:
         await sleep_fn((next_wait_timeout_ms / 1000) * DM_RETRY_WAIT_MARGIN)
@@ -503,6 +505,11 @@ async def _retry_direct_message_until_acked(
 
         try:
             async with radio_manager.radio_operation("retry_direct_message") as mc:
+                if (
+                    compressed_body is not None
+                    and not (await AppSettingsRepository.get()).message_compression_enabled
+                ):
+                    return
                 contact_data = contact.to_radio_dict()
                 add_result = await mc.commands.add_contact(contact_data)
                 if add_result.type == EventType.ERROR:
@@ -619,8 +626,25 @@ def _validate_wire_body(body: str, radio_name: str = "") -> None:
         )
 
 
-def _channel_resend_body(message: Message, radio_name: str, *, new_timestamp: bool) -> str:
+async def _require_compression_allowed(
+    text: str, *, compression: Compression = "none", channel_key: str | None = None
+) -> None:
+    # A pasted, valid envelope would also be interpreted as compressed on the mesh.
+    if compression == "none" and decode_message_body(text)[1] is None:
+        return
+    if channel_key is not None and is_public_channel_key(channel_key):
+        raise HTTPException(status_code=422, detail="Compression is disabled in the Public channel")
+    if not (await AppSettingsRepository.get()).message_compression_enabled:
+        raise HTTPException(status_code=422, detail="Message compression is disabled in Settings")
+
+
+async def _channel_resend_body(message: Message, radio_name: str, *, new_timestamp: bool) -> str:
     if message.wire_body is not None:
+        await _require_compression_allowed(
+            message.wire_body,
+            compression=message.compression_used,
+            channel_key=message.conversation_key,
+        )
         if not new_timestamp and (message.sender_name or "") != radio_name:
             raise HTTPException(
                 status_code=422,
@@ -629,7 +653,9 @@ def _channel_resend_body(message: Message, radio_name: str, *, new_timestamp: bo
         _validate_wire_body(message.wire_body, radio_name)
         return message.wire_body
     prefix = f"{radio_name}: " if radio_name else ""
-    return message.text.removeprefix(prefix)
+    body = message.text.removeprefix(prefix)
+    await _require_compression_allowed(body, channel_key=message.conversation_key)
+    return body
 
 
 async def send_direct_message_to_contact(
@@ -652,6 +678,7 @@ async def send_direct_message_to_contact(
     if retry_sleep_fn is None:
         retry_sleep_fn = asyncio.sleep
 
+    await _require_compression_allowed(text, compression=compression)
     wire_body, compression_used = encode_message_body(text, compression)
     _validate_wire_body(wire_body)
     contact_data = contact.to_radio_dict()
@@ -702,6 +729,7 @@ async def send_direct_message_to_contact(
         )
 
         message = await create_outgoing_direct_message(
+            wire_body=wire_body if compression_used != "none" else None,
             conversation_key=contact.public_key.lower(),
             text=text,
             sender_timestamp=sender_timestamp,
@@ -738,7 +766,7 @@ async def send_direct_message_to_contact(
     )
     if ack_count > 0:
         message.acked = ack_count
-        return SendMessageResponse(**message.model_dump(), compression_used=compression_used)
+        return SendMessageResponse(**message.model_dump())
 
     if DM_SEND_MAX_ATTEMPTS > 1 and ack_code:
         retry_task_scheduler(
@@ -756,7 +784,7 @@ async def send_direct_message_to_contact(
             )
         )
 
-    return SendMessageResponse(**message.model_dump(), compression_used=compression_used)
+    return SendMessageResponse(**message.model_dump())
 
 
 async def _channel_echo_watchdog(
@@ -810,7 +838,7 @@ async def _channel_echo_watchdog(
 
         async with radio_manager.radio_operation("echo_watchdog_resend", blocking=False) as mc:
             radio_name = mc.self_info.get("name", "") if mc.self_info else ""
-            text_to_send = _channel_resend_body(msg, radio_name, new_timestamp=False)
+            text_to_send = await _channel_resend_body(msg, radio_name, new_timestamp=False)
 
             result = await send_channel_message_with_effective_scope(
                 mc=mc,
@@ -856,6 +884,7 @@ async def send_channel_message_to_channel(
     scopes this send, an empty string forces unscoped flood, and ``SCOPE_UNSET``
     falls back to the channel's persisted override.
     """
+    await _require_compression_allowed(text, compression=compression, channel_key=channel_key_upper)
     wire_body, compression_used = encode_message_body(text, compression)
     sent_at: int | None = None
     sender_timestamp: int | None = None
@@ -943,6 +972,7 @@ async def send_channel_message_to_channel(
         raise HTTPException(status_code=422, detail="Failed to store outgoing message")
 
     outgoing_message = await build_stored_outgoing_channel_message(
+        wire_body=outgoing_message.wire_body,
         message_id=outgoing_message.id,
         conversation_key=channel_key_upper,
         text=text_with_sender,
@@ -970,7 +1000,7 @@ async def send_channel_message_to_channel(
     except Exception:
         logger.error("Echo watchdog setup failed", exc_info=True)
 
-    return SendMessageResponse(**outgoing_message.model_dump(), compression_used=compression_used)
+    return SendMessageResponse(**outgoing_message.model_dump())
 
 
 async def resend_channel_message_record(
@@ -1007,7 +1037,9 @@ async def resend_channel_message_record(
         async with radio_manager.radio_operation("resend_channel_message") as mc:
             radio_name = mc.self_info.get("name", "") if mc.self_info else ""
             resend_public_key = (mc.self_info.get("public_key") or None) if mc.self_info else None
-            text_to_send = _channel_resend_body(message, radio_name, new_timestamp=new_timestamp)
+            text_to_send = await _channel_resend_body(
+                message, radio_name, new_timestamp=new_timestamp
+            )
             if new_timestamp:
                 if message.wire_body is not None:
                     old_prefix = f"{message.sender_name}: " if message.sender_name else ""
@@ -1083,6 +1115,7 @@ async def resend_channel_message_record(
             raise HTTPException(status_code=422, detail="Failed to assign resend timestamp")
 
         new_message = await build_stored_outgoing_channel_message(
+            wire_body=new_message.wire_body,
             message_id=new_message.id,
             conversation_key=message.conversation_key,
             text=stored_text,

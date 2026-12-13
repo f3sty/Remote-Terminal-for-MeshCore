@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.database import db
+from app.message_compression import compression_from_wire_body, decode_legacy_message_text
 from app.models import (
     ContactAnalyticsHourlyBucket,
     ContactAnalyticsWeeklyBucket,
@@ -379,11 +380,22 @@ class MessageRepository:
             if "wire_body" in row_keys:
                 wire_body = row["wire_body"]
 
+        text = row["text"]
+        if (
+            wire_body is None
+            and not row["outgoing"]
+            and (row["type"] == "CHAN" or (row["type"] == "PRIV" and row["txt_type"] in (0, 2)))
+        ):
+            # Migration 067 leaves the original text in place on dedup collisions.
+            text, wire_body = decode_legacy_message_text(
+                text, channel=row["type"] == "CHAN", sender_name=row["sender_name"]
+            )
+
         return Message(
             id=row["id"],
             type=row["type"],
             conversation_key=row["conversation_key"],
-            text=row["text"],
+            text=text,
             sender_timestamp=row["sender_timestamp"],
             received_at=row["received_at"],
             paths=MessageRepository._parse_paths(row["paths"]),
@@ -397,6 +409,7 @@ class MessageRepository:
             transport_code=transport_code,
             region=region,
             wire_body=wire_body,
+            compression_used=compression_from_wire_body(wire_body),
         )
 
     @staticmethod

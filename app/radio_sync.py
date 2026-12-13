@@ -23,7 +23,7 @@ from app.channel_constants import PUBLIC_CHANNEL_KEY, PUBLIC_CHANNEL_NAME
 from app.config import settings
 from app.event_handlers import cleanup_expired_acks, on_contact_message
 from app.message_compression import decode_message_body
-from app.models import _VALID_CONTACT_TYPES, Contact, ContactUpsert
+from app.models import _VALID_CONTACT_TYPES, CONTACT_TYPE_REPEATER, Contact, ContactUpsert
 from app.radio import RadioOperationBusyError
 from app.repository import (
     AmbiguousPublicKeyPrefixError,
@@ -428,10 +428,12 @@ async def _store_pending_channel_message(mc: MeshCore, payload: dict) -> None:
     ts = payload.get("sender_timestamp")
     sender_timestamp = ts if ts is not None else received_at
     sender_name, message_text = _split_channel_sender_and_text(payload.get("text", ""))
+    message_text, wire_body = decode_message_body(message_text)
 
     await create_fallback_channel_message(
         conversation_key=channel_key,
-        message_text=decode_message_body(message_text),
+        message_text=message_text,
+        wire_body=wire_body,
         sender_timestamp=sender_timestamp,
         received_at=received_at,
         path=payload.get("path"),
@@ -1791,7 +1793,10 @@ async def _collect_repeater_telemetry(mc: MeshCore, contact: Contact) -> bool:
     Returns True on success, False on failure (logged, not raised).
     """
     try:
-        await mc.commands.add_contact(contact.to_radio_dict())
+        added = await mc.commands.add_contact(contact.to_radio_dict())
+        if added is None or added.type == EventType.ERROR:
+            logger.debug("Telemetry collect: could not stage route for %s", contact.public_key[:12])
+            return False
         status = await mc.commands.req_status_sync(
             contact.public_key,
             timeout=int(contact_timeout_seconds(contact, flood_timeout=10.0)),
@@ -1986,9 +1991,8 @@ async def _run_telemetry_cycle(
 ) -> None:
     """Collect one telemetry sample from tracked repeaters and/or contacts.
 
-    When *routed_only* is True, only targets whose effective route is
-    ``"direct"`` or ``"override"`` (i.e. not ``"flood"``) are collected.
-    This is used by the hourly routed-path fast-poll feature.
+    Repeaters always require a non-flood effective route. When *routed_only*
+    is True, the same restriction also applies to non-repeater contacts.
 
     *collect_repeaters* and *collect_contacts* allow the scheduler to
     selectively skip one list when its interval hasn't elapsed yet.
@@ -2007,13 +2011,13 @@ async def _run_telemetry_cycle(
     candidates: list[tuple[str, Contact, bool]] = []  # (key, contact, is_repeater)
     for pub_key in tracked_repeaters:
         contact = await ContactRepository.get_by_key(pub_key)
-        if not contact or contact.type != 2:
+        if not contact or contact.type != CONTACT_TYPE_REPEATER:
             logger.debug(
                 "Telemetry collect: skipping %s (not found or not repeater)",
                 pub_key[:12],
             )
             continue
-        if routed_only and (not contact.effective_route or contact.effective_route.path_len < 0):
+        if contact.effective_route is None or contact.effective_route.path_len < 0:
             continue
         candidates.append((pub_key, contact, True))
 
@@ -2025,6 +2029,8 @@ async def _run_telemetry_cycle(
                 "Telemetry collect: skipping contact %s (not found)",
                 pub_key[:12],
             )
+            continue
+        if contact.type == CONTACT_TYPE_REPEATER:
             continue
         if routed_only and (not contact.effective_route or contact.effective_route.path_len < 0):
             continue
@@ -2051,6 +2057,16 @@ async def _run_telemetry_cycle(
                 suspend_auto_fetch=True,
             ) as mc:
                 if is_repeater:
+                    # A route override can change between candidate selection and polling.
+                    latest = await ContactRepository.get_by_key(contact.public_key)
+                    if (
+                        latest is None
+                        or latest.type != CONTACT_TYPE_REPEATER
+                        or latest.effective_route is None
+                        or latest.effective_route.path_len < 0
+                    ):
+                        continue
+                    contact = latest
                     success = await _collect_repeater_telemetry(mc, contact)
                 else:
                     success = await _collect_contact_telemetry(mc, contact)

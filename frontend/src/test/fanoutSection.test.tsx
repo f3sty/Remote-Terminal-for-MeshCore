@@ -112,6 +112,7 @@ beforeEach(() => {
     tracked_telemetry_repeaters: [],
     tracked_telemetry_contacts: [],
     auto_resend_channel: false,
+    message_compression_enabled: false,
     telemetry_interval_hours: 8,
     telemetry_routed_hourly: false,
   });
@@ -1155,6 +1156,7 @@ describe('SettingsFanoutSection', () => {
       tracked_telemetry_repeaters: ['cc'.repeat(32)],
       tracked_telemetry_contacts: [],
       auto_resend_channel: false,
+      message_compression_enabled: false,
       telemetry_interval_hours: 8,
       telemetry_routed_hourly: false,
     });

@@ -35,6 +35,7 @@ const VisualizerView = lazy(() =>
 
 interface ConversationPaneProps {
   activeConversation: Conversation | null;
+  messageCompressionEnabled?: boolean;
   contacts: Contact[];
   channels: Channel[];
   config: RadioConfig | null;
@@ -121,6 +122,7 @@ function ContactResolutionBanner({ variant }: { variant: 'unknown-full-key' | 'p
 
 export function ConversationPane({
   activeConversation,
+  messageCompressionEnabled,
   contacts,
   channels,
   config,
@@ -360,7 +362,8 @@ export function ConversationPane({
       )}
       {showRoomChat && !(activeConversation.type === 'contact' && isPrefixOnlyActiveContact) ? (
         <MessageInput
-          conversationId={`${activeConversation.type}:${activeConversation.id}`}
+          conversationId={activeConversation.id}
+          compressionEnabled={messageCompressionEnabled}
           ref={messageInputRef}
           onSend={onSendMessage}
           disabled={!health?.radio_connected}

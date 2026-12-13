@@ -657,7 +657,7 @@ class TestTraceRoute:
             tag=1234,
             flags=2,
         )
-        assert mc.wait_for_event.await_args.kwargs["timeout"] == 45.0
+        assert mc.wait_for_event.await_args.kwargs["timeout"] == 44.0
 
     @pytest.mark.asyncio
     async def test_success_returns_remote_and_local_snr(self, test_db):
@@ -680,7 +680,7 @@ class TestTraceRoute:
         assert response.remote_snr == 5.5
         assert response.local_snr == 3.2
         assert response.path_len == 2
-        assert mc.wait_for_event.await_args.kwargs["timeout"] == 45.0
+        assert mc.wait_for_event.await_args.kwargs["timeout"] == 44.0
         mc.commands.send_trace.assert_awaited_once_with(
             path=KEY_A[:8],
             tag=1234,

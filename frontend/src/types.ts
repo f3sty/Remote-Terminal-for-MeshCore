@@ -313,6 +313,7 @@ export interface Message {
   /** For PRIV: sender's PublicKey (or prefix). For CHAN: ChannelKey */
   conversation_key: string;
   text: string;
+  compression_used?: MessageCompression;
   sender_timestamp: number | null;
   received_at: number;
   /** List of routing paths this message arrived via. Null for outgoing messages. */
@@ -397,6 +398,7 @@ export interface AppSettings {
   tracked_telemetry_repeaters: string[];
   tracked_telemetry_contacts: string[];
   auto_resend_channel: boolean;
+  message_compression_enabled: boolean;
   telemetry_interval_hours: number;
   telemetry_routed_hourly: boolean;
 }
@@ -406,6 +408,7 @@ export interface AppSettingsUpdate {
   auto_decrypt_dm_on_advert?: boolean;
   advert_interval?: number;
   auto_resend_channel?: boolean;
+  message_compression_enabled?: boolean;
   flood_scope?: string;
   known_regions?: string[];
   blocked_keys?: string[];

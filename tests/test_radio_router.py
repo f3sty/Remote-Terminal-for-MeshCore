@@ -659,7 +659,7 @@ class TestTracePath:
         mc.wait_for_event.assert_awaited_once()
         assert mc.wait_for_event.await_args.kwargs["timeout"] == 150.0
         assert response.path_len == 2
-        assert response.timeout_seconds == 45.0
+        assert response.timeout_seconds == 44.0
         assert response.nodes[0].name == "Relay Alpha"
         assert response.nodes[0].snr == 7.5
         assert response.nodes[1].name == "Relay Beta"

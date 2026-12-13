@@ -51,6 +51,7 @@ class DecryptedGroupText:
     sender: str | None
     message: str
     channel_hash: str
+    wire_body: str | None = None
 
 
 @dataclass
@@ -63,6 +64,7 @@ class DecryptedDirectMessage:
     dest_hash: str  # First byte of destination pubkey as hex
     src_hash: str  # First byte of sender pubkey as hex
     signed_sender_prefix: str | None = None
+    wire_body: str | None = None
 
     @property
     def txt_type(self) -> int:
@@ -225,12 +227,14 @@ def decrypt_group_text(payload: bytes, channel_key: bytes) -> DecryptedGroupText
             sender = potential_sender
             content = message_text[colon_idx + 2 :]
 
+    message, wire_body = decode_message_body(content)
     return DecryptedGroupText(
         timestamp=timestamp,
         flags=flags,
         sender=sender,
-        message=decode_message_body(content),
+        message=message,
         channel_hash=channel_hash,
+        wire_body=wire_body,
     )
 
 
@@ -580,13 +584,17 @@ def decrypt_direct_message(payload: bytes, shared_secret: bytes) -> DecryptedDir
     except UnicodeDecodeError:
         return None
 
+    message, wire_body = (
+        decode_message_body(message_text) if txt_type in (0, 2) else (message_text, None)
+    )
     return DecryptedDirectMessage(
         timestamp=timestamp,
         flags=flags,
-        message=decode_message_body(message_text) if txt_type in (0, 2) else message_text,
+        message=message,
         dest_hash=dest_hash,
         src_hash=src_hash,
         signed_sender_prefix=signed_sender_prefix,
+        wire_body=wire_body,
     )
 
 

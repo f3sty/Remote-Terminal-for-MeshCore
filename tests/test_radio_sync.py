@@ -2334,7 +2334,8 @@ class TestRunTelemetryCycleRoutedOnly:
         assert override_key in collected_keys
 
     @pytest.mark.asyncio
-    async def test_routed_only_skips_forced_flood_override(self):
+    @pytest.mark.parametrize("routed_only", [False, True])
+    async def test_skips_forced_flood_override(self, routed_only):
         """A contact with a forced-flood override (path_len=-1) should be
         treated as flood even though effective_route_source is 'override'."""
         from unittest.mock import AsyncMock, MagicMock, patch
@@ -2410,14 +2411,14 @@ class TestRunTelemetryCycleRoutedOnly:
             patch("app.radio_sync._collect_repeater_telemetry", new=fake_collect),
             patch("app.radio_sync.radio_manager", fake_radio_manager),
         ):
-            await _run_telemetry_cycle(routed_only=True)
+            await _run_telemetry_cycle(routed_only=routed_only)
 
         # Forced-flood override should be excluded; direct should be collected
         assert forced_flood_key not in collected_keys
         assert direct_key in collected_keys
 
     @pytest.mark.asyncio
-    async def test_full_cycle_includes_all_contacts(self):
+    async def test_full_cycle_skips_flood_repeaters_but_polls_flood_contacts(self):
         from unittest.mock import AsyncMock, MagicMock, patch
 
         from app.models import AppSettings, Contact
@@ -2425,6 +2426,7 @@ class TestRunTelemetryCycleRoutedOnly:
 
         flood_key = "aa" * 32
         direct_key = "bb" * 32
+        client_key = "cc" * 32
 
         flood_contact = Contact(
             public_key=flood_key,
@@ -2445,9 +2447,14 @@ class TestRunTelemetryCycleRoutedOnly:
 
         settings = AppSettings(
             tracked_telemetry_repeaters=[flood_key, direct_key],
+            tracked_telemetry_contacts=[client_key],
         )
 
-        contact_map = {flood_key: flood_contact, direct_key: direct_contact}
+        contact_map = {
+            flood_key: flood_contact,
+            direct_key: direct_contact,
+            client_key: Contact(public_key=client_key, type=1),
+        }
         collected_keys: list[str] = []
 
         async def fake_get_by_key(key):
@@ -2483,13 +2490,12 @@ class TestRunTelemetryCycleRoutedOnly:
                 side_effect=fake_get_by_key,
             ),
             patch("app.radio_sync._collect_repeater_telemetry", new=fake_collect),
+            patch("app.radio_sync._collect_contact_telemetry", new=fake_collect),
             patch("app.radio_sync.radio_manager", fake_radio_manager),
         ):
             await _run_telemetry_cycle(routed_only=False)
 
-        # Full cycle collects both
-        assert flood_key in collected_keys
-        assert direct_key in collected_keys
+        assert collected_keys == [direct_key, client_key]
 
 
 # ---------------------------------------------------------------------------

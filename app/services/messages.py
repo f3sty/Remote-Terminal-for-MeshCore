@@ -3,6 +3,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from app.message_compression import compression_from_wire_body
 from app.models import Message, MessagePath
 from app.repository import ContactRepository, MessageRepository, RawPacketRepository
 
@@ -71,6 +72,7 @@ def build_message_model(
     packet_id: int | None = None,
     transport_code: int | None = None,
     region: str | None = None,
+    wire_body: str | None = None,
 ) -> Message:
     """Build a Message model with the canonical backend payload shape."""
     return Message(
@@ -91,6 +93,8 @@ def build_message_model(
         packet_id=packet_id,
         transport_code=transport_code,
         region=region,
+        wire_body=wire_body,
+        compression_used=compression_from_wire_body(wire_body),
     )
 
 
@@ -121,6 +125,7 @@ async def build_stored_outgoing_channel_message(
     sender_name: str | None,
     sender_key: str | None,
     channel_name: str | None,
+    wire_body: str | None = None,
     message_repository=MessageRepository,
 ) -> Message:
     """Build the current payload for a stored outgoing channel message."""
@@ -138,6 +143,7 @@ async def build_stored_outgoing_channel_message(
         sender_name=sender_name,
         sender_key=sender_key,
         channel_name=channel_name,
+        wire_body=wire_body,
     )
 
 
@@ -282,6 +288,7 @@ async def create_message_from_decrypted(
     packet_hash: str | None = None,
     transport_code: int | None = None,
     region: str | None = None,
+    wire_body: str | None = None,
 ) -> int | None:
     """Store and broadcast a decrypted channel message."""
     received = received_at or int(time.time())
@@ -308,6 +315,7 @@ async def create_message_from_decrypted(
         sender_key=resolved_sender_key,
         transport_code=transport_code,
         region=region,
+        wire_body=wire_body,
     )
 
     if msg_id is None:
@@ -351,6 +359,7 @@ async def create_message_from_decrypted(
             packet_id=packet_id,
             transport_code=transport_code,
             region=region,
+            wire_body=wire_body,
         ),
         broadcast_fn=broadcast_fn,
         realtime=realtime,
@@ -445,6 +454,7 @@ async def create_fallback_channel_message(
     sender_name: str | None,
     channel_name: str | None,
     broadcast_fn: BroadcastFn,
+    wire_body: str | None = None,
     message_repository=MessageRepository,
 ) -> Message | None:
     """Store and broadcast a CHANNEL_MSG_RECV fallback channel message."""
@@ -468,6 +478,7 @@ async def create_fallback_channel_message(
         txt_type=txt_type,
         sender_name=sender_name,
         sender_key=resolved_sender_key,
+        wire_body=wire_body,
     )
     if msg_id is None:
         await handle_duplicate_message(
@@ -496,6 +507,7 @@ async def create_fallback_channel_message(
         sender_name=sender_name,
         sender_key=resolved_sender_key,
         channel_name=channel_name,
+        wire_body=wire_body,
     )
     broadcast_message(message=message, broadcast_fn=broadcast_fn)
     return message
@@ -508,6 +520,7 @@ async def create_outgoing_direct_message(
     sender_timestamp: int,
     received_at: int,
     broadcast_fn: BroadcastFn,
+    wire_body: str | None = None,
     message_repository=MessageRepository,
 ) -> Message | None:
     """Store and broadcast an outgoing direct message."""
@@ -518,6 +531,7 @@ async def create_outgoing_direct_message(
         sender_timestamp=sender_timestamp,
         received_at=received_at,
         outgoing=True,
+        wire_body=wire_body,
     )
     if msg_id is None:
         return None
@@ -531,6 +545,7 @@ async def create_outgoing_direct_message(
         received_at=received_at,
         outgoing=True,
         acked=0,
+        wire_body=wire_body,
     )
     broadcast_message(message=message, broadcast_fn=broadcast_fn)
     return message
@@ -574,6 +589,7 @@ async def create_outgoing_channel_message(
         sender_name=sender_name,
         sender_key=sender_key,
         channel_name=channel_name,
+        wire_body=wire_body,
         message_repository=message_repository,
     )
     if broadcast:

@@ -555,6 +555,7 @@ export function App() {
   };
   const conversationPaneProps = {
     activeConversation,
+    messageCompressionEnabled: appSettings?.message_compression_enabled ?? false,
     contacts,
     channels,
     config,

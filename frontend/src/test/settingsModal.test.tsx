@@ -75,6 +75,7 @@ const baseSettings: AppSettings = {
   tracked_telemetry_repeaters: [],
   tracked_telemetry_contacts: [],
   auto_resend_channel: false,
+  message_compression_enabled: false,
   telemetry_interval_hours: 8,
   telemetry_routed_hourly: false,
 };
@@ -430,6 +431,16 @@ describe('SettingsModal', () => {
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ multi_acks_enabled: true }));
     });
+  });
+
+  it('enables outgoing compression from Local Configuration', () => {
+    const { onSaveAppSettings } = renderModal();
+    openLocalSection();
+
+    const toggle = screen.getByRole('checkbox', { name: 'Enable Message Compression' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(onSaveAppSettings).toHaveBeenCalledWith({ message_compression_enabled: true });
   });
 
   it('saves changed max contacts value through onSaveAppSettings', async () => {

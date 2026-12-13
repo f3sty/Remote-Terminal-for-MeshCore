@@ -170,16 +170,44 @@ def _decompress(data: bytes, *, smaz2: bool) -> str:
     return result.decode("utf-8")
 
 
-def decode_message_body(text: str) -> str:
-    """Decode exactly one known envelope; preserve invalid or unmarked text."""
+def decode_message_body(text: str) -> tuple[str, str | None]:
+    """Return the display text and retain the wire body only on successful decoding."""
     prefix, _, encoded = text.partition(":")
     if prefix not in ("s", "s2") or not (0 < len(encoded) <= _MAX_BASE64_CHARS):
-        return text
+        return text, None
     try:
         data = base64.b64decode(encoded, validate=True)
-        return _decompress(data, smaz2=prefix == "s2")
+        return _decompress(data, smaz2=prefix == "s2"), text
     except (ValueError, IndexError):
-        return text
+        return text, None
+
+
+def decode_legacy_message_text(
+    text: str, *, channel: bool, sender_name: str | None
+) -> tuple[str, str | None]:
+    """Recover a stored envelope while preserving any channel sender prefix."""
+    if not channel:
+        return decode_message_body(text)
+    prefix = ""
+    if sender_name:
+        candidate = f"{sender_name}: "
+        if text.startswith(candidate):
+            prefix = candidate
+    elif ": s:" in text or ": s2:" in text:
+        sender, separator, _ = text.partition(": ")
+        prefix = sender + separator
+    body, wire_body = decode_message_body(text[len(prefix) :])
+    return prefix + body, wire_body
+
+
+def compression_from_wire_body(wire_body: str | None) -> Compression:
+    """Identify the codec for a wire body already validated at ingest or send time."""
+    if wire_body is not None:
+        if wire_body.startswith("s:"):
+            return "smaz"
+        if wire_body.startswith("s2:"):
+            return "smaz2"
+    return "none"
 
 
 def encode_message_body(text: str, compression: Compression) -> tuple[str, Compression]:

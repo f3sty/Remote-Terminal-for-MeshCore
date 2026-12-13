@@ -390,6 +390,7 @@ class TestRunHistoricalChannelDecryption:
                     "sender": f"User{call_count}",
                     "message": f"Hello {call_count}",
                     "timestamp": 1700000000 + call_count,
+                    "wire_body": None,
                 },
             )()
 
@@ -459,6 +460,7 @@ class TestRunHistoricalChannelDecryption:
                 "sender": "User",
                 "message": "msg",
                 "timestamp": 1700000000,
+                "wire_body": None,
             },
         )()
 

@@ -422,6 +422,7 @@ class Message(BaseModel):
     conversation_key: str = Field(description="User pubkey for PRIV, channel key for CHAN")
     text: str
     wire_body: str | None = Field(default=None, exclude=True)
+    compression_used: Compression = "none"
     sender_timestamp: int | None = None
     received_at: int
     paths: list[MessagePath] | None = Field(
@@ -452,7 +453,7 @@ class Message(BaseModel):
 
 
 class SendMessageResponse(Message):
-    compression_used: Compression = "none"
+    """The stored message, including the compression actually used for the send."""
 
 
 class MessagesAroundResponse(BaseModel):
@@ -1069,6 +1070,9 @@ class AppSettings(BaseModel):
             "When enabled, outgoing channel messages that receive no echo within 2 seconds "
             "are automatically byte-perfect resent once (within the 30-second dedup window)"
         ),
+    )
+    message_compression_enabled: bool = Field(
+        default=False, description="Allow outgoing message compression outside the Public channel"
     )
 
 

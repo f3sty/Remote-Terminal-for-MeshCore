@@ -16,8 +16,7 @@ import { Separator } from '../ui/separator';
 import { calculateLppPower, lppDisplayUnit } from './repeaterPaneShared';
 import { useDistanceUnit } from '../../contexts/DistanceUnitContext';
 import type { TelemetryHistoryEntry, TelemetryLppSensor, Contact } from '../../types';
-
-const MAX_TRACKED = 8;
+import { MAX_TRACKED_REPEATERS } from '../settings/settingsConstants';
 
 type BuiltinMetric =
   | 'battery_volts'
@@ -257,7 +256,9 @@ export function TelemetryHistoryPane({
   }, [publicKey]);
 
   const isTracked = trackedTelemetryRepeaters.includes(publicKey);
-  const slotsFull = trackedTelemetryRepeaters.length >= MAX_TRACKED && !isTracked;
+  const route = contacts.find((contact) => contact.public_key === publicKey)?.effective_route;
+  const hasRoute = (route?.path_len ?? -1) >= 0;
+  const slotsFull = trackedTelemetryRepeaters.length >= MAX_TRACKED_REPEATERS && !isTracked;
 
   // Discover unique LPP sensors across all history entries
   const lppMetrics = useMemo(() => {
@@ -600,10 +601,15 @@ export function TelemetryHistoryPane({
               Settings &rarr; Radio-App Management
             </a>
             , where you can also see which repeaters are currently opted in. A maximum of{' '}
-            {MAX_TRACKED} repeaters may be opted into this for the sake of keeping mesh congestion
-            reasonable.
+            {MAX_TRACKED_REPEATERS} repeaters with direct or routed paths may be opted in.
           </p>
 
+          {!hasRoute && (
+            <p className="text-xs text-muted-foreground">
+              {isTracked ? 'Tracking is paused. ' : ''}
+              Automatic tracking requires a direct or routed path.
+            </p>
+          )}
           {isTracked ? (
             <Button
               variant="outline"
@@ -616,7 +622,8 @@ export function TelemetryHistoryPane({
           ) : slotsFull ? (
             <div className="space-y-2">
               <Button variant="outline" disabled>
-                Tracking Full ({trackedTelemetryRepeaters.length}/{MAX_TRACKED} slots used)
+                Tracking Full ({trackedTelemetryRepeaters.length}/{MAX_TRACKED_REPEATERS} slots
+                used)
               </Button>
               <p className="text-xs text-muted-foreground">
                 Disable tracking on another repeater to free a slot:{' '}
@@ -627,7 +634,7 @@ export function TelemetryHistoryPane({
             <Button
               variant="outline"
               onClick={handleToggle}
-              disabled={toggling}
+              disabled={toggling || !hasRoute}
               className="border-green-600/50 text-green-600 hover:bg-green-600/10"
             >
               {toggling ? 'Updating...' : 'Opt Repeater into Interval Metrics Tracking'}
